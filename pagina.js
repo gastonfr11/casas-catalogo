@@ -1,5 +1,6 @@
-// Lo que se dibuja: ingreso, sesion guardada y una tarjeta por Casa. Los datos los trae catalogo.js.
-import { abrir, leer, AccesoVencido } from "./catalogo.js";
+// Lo que se dibuja: ingreso, sesion guardada, las vistas y una tarjeta por Casa con sus botones para marcarla.
+// Los datos, las marcas y las vistas los resuelve catalogo.js.
+import { abrir, leer, marcar, aplicar, marcaDe, vistas, AccesoVencido } from "./catalogo.js";
 
 const SESION = "casas-clave";
 const $ = id => document.getElementById(id);
@@ -10,57 +11,93 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const web = u => /^https:\/\//.test(u || "") ? esc(u) : "";
 const portalDe = link => { try { return PORTALES[new URL(link).hostname.replace(/^www\./, "").split(".")[0]] || "otro Portal"; } catch { return "otro Portal"; } };
 const numero = n => Number(n).toLocaleString("es-UY");
+const VISTAS = [["sin-revisar", "Sin revisar"], ["favoritas", "Favoritas"], ["nuevas", "Nuevas"], ["descartadas", "Descartadas"]];
 
-function pantalla({ ingreso = false, estado = "", lista = "", meta = "" }) {
+let datos = null, clave = null, actual = "sin-revisar";
+const guardando = new Set();  // links de las Casas cuya marca se esta guardando
+
+function pantalla({ ingreso = false, estado = "", meta = "" }) {
   $("ingreso").hidden = !ingreso;
   $("salir").hidden = ingreso;
   $("estado").hidden = !estado;
   $("estado").textContent = estado;
-  $("lista").innerHTML = lista;
+  $("vistas").hidden = true;
+  $("lista").innerHTML = "";
   $("meta").innerHTML = meta;
 }
 
-function tarjeta(c) {
+function dibujar() {
+  const v = vistas(datos.casas, datos.marcas, datos.ultima.fecha);
+  $("vistas").hidden = false;
+  $("vistas").innerHTML = VISTAS.map(([id, nombre]) =>
+    `<button data-vista="${id}" aria-pressed="${id === actual}">${nombre} <span>${v[id].length}</span></button>`).join("");
+  $("lista").innerHTML = v[actual].map(c => tarjeta(c, marcaDe(c, datos.marcas))).join("")
+    || `<p class="vacia">No hay Casas en esta vista.</p>`;
+}
+
+function tarjeta(c, marca) {
   const datos = [c.dorm && `${c.dorm} dorm`, c.banos && `${c.banos} baños`, c.m2 && `${numero(c.m2)} m²`,
                  Number(c.terreno) > 0 && `terreno ${numero(c.terreno)} m²`].filter(Boolean).join(" · ");
   const lugar = [c.estado, c.km != null && `a ${numero(c.km)} km`].filter(Boolean).join(" · ");
   const otras = (c.tambien || "").split(" ").filter(web);
-  return `<article class="casa">
+  const ocupado = guardando.has(c.link) ? " disabled" : "";
+  return `<article class="casa" data-link="${esc(c.link)}">
     <div class="foto">${web(c.foto) && `<img src="${web(c.foto)}" alt="" loading="lazy" decoding="async">`}</div>
     <div class="cuerpo">
       <div class="fila"><span class="precio">US$ ${numero(c.precio)}</span><span class="puntaje">Puntaje ${esc(c.puntos)}</span></div>
+      ${c.disponible === false ? `<div class="no-publicada">Dejó de publicarse</div>` : ""}
       <div class="barrio">${esc(c.barrio) || "Sin barrio"}</div>
       <div class="datos">${esc(datos)}</div>
       ${lugar ? `<div class="datos" title="Estado y distancia al Punto de referencia">${esc(lugar)}</div>` : ""}
       <div class="titulo">${esc(c.titulo)}</div>
       ${web(c.link) ? `<a class="ir" href="${web(c.link)}" target="_blank" rel="noopener">Ver en ${portalDe(c.link)}</a>` : ""}
       ${otras.length ? `<div class="tambien">También en: ${otras.map(l => `<a href="${web(l)}" target="_blank" rel="noopener">${portalDe(l)}</a>`).join(", ")}</div>` : ""}
+      <div class="marcar">
+        <button data-marca="favorita" aria-pressed="${marca === "favorita"}"${ocupado}>${marca === "favorita" ? "★ Favorita" : "☆ Favorita"}</button>
+        <button data-marca="descartada" aria-pressed="${marca === "descartada"}"${ocupado}>${marca === "descartada" ? "Deshacer descarte" : "Descartar"}</button>
+      </div>
     </div>
   </article>`;
 }
 
-function resumen(casas, ultima) {
+function resumen(ultima) {
   const cuando = new Date(ultima.hora * 1000).toLocaleString("es-UY", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   const caidas = ultima.caidas || [], cortadas = (ultima.cortadas || []).filter(p => !caidas.includes(p));
   const alerta = (texto, portales) => portales.length ? ` · <span class="alerta">${texto} ${esc(portales.map(p => PORTALES[p] || p).join(", "))}</span>` : "";
-  return `${casas.length} Casas · última búsqueda ${esc(cuando)}` + alerta("no respondió", caidas) + alerta("quedó incompleto", cortadas);
+  return `Última búsqueda ${esc(cuando)}` + alerta("no respondió", caidas) + alerta("quedó incompleto", cortadas);
 }
 
-let vuelta = 0;  // cerrar la sesion mientras el Catalogo carga no la tiene que volver a abrir
+let vuelta = 0;  // cerrar la sesion mientras el Catalogo carga o una marca se guarda no la tiene que volver a abrir
 
-async function mostrar(clave) {
+function salir() {
+  vuelta++;
+  localStorage.removeItem(SESION);
+  pantalla({ ingreso: true });
+}
+
+let ocultar;
+function avisar(texto) {
+  $("aviso").textContent = texto;
+  $("aviso").hidden = false;
+  clearTimeout(ocultar);
+  ocultar = setTimeout(() => { $("aviso").hidden = true; }, 8000);
+}
+
+async function mostrar(nueva) {
   const esta = ++vuelta;
   pantalla({ estado: "Cargando el Catálogo…" });
   try {
-    const { casas, ultima } = await leer(clave);
+    datos = await leer(nueva);
     if (esta !== vuelta) return;
+    clave = nueva;
     localStorage.setItem(SESION, clave);
-    pantalla({ lista: casas.map(tarjeta).join(""), meta: resumen(casas, ultima) });
+    actual = "sin-revisar";
+    pantalla({ meta: resumen(datos.ultima) });
+    dibujar();
   } catch (e) {
     if (esta !== vuelta) return;
     if (e instanceof AccesoVencido) {
-      localStorage.removeItem(SESION);
-      pantalla({ ingreso: true });
+      salir();
       $("mensaje").textContent = e.message;
     } else {
       pantalla({ estado: `No se pudo leer el Catálogo (${e.message}). Probá recargar la página.` });
@@ -88,10 +125,40 @@ $("ingreso").addEventListener("submit", async e => {
   }
 });
 
-$("salir").addEventListener("click", () => {
-  vuelta++;
-  localStorage.removeItem(SESION);
-  pantalla({ ingreso: true });
+$("salir").addEventListener("click", salir);
+
+$("vistas").addEventListener("click", e => {
+  const boton = e.target.closest("[data-vista]");
+  if (!boton) return;
+  actual = boton.dataset.vista;
+  dibujar();
+});
+
+// La marca se ve enseguida; si no se pudo guardar, la Casa vuelve a como estaba y aparece un aviso
+$("lista").addEventListener("click", async e => {
+  const boton = e.target.closest("[data-marca]");
+  if (!boton) return;
+  const casa = datos.casas.find(c => c.link === boton.closest(".casa").dataset.link);
+  const antes = marcaDe(casa, datos.marcas), nueva = antes === boton.dataset.marca ? null : boton.dataset.marca;
+  const esta = vuelta;
+  guardando.add(casa.link);
+  aplicar(datos.marcas, casa, nueva);
+  dibujar();
+  try {
+    await marcar(clave, casa, nueva);
+  } catch (error) {
+    if (esta !== vuelta) return;
+    if (error instanceof AccesoVencido) {
+      salir();
+      $("mensaje").textContent = error.message;
+      return;
+    }
+    aplicar(datos.marcas, casa, antes);
+    avisar(`No se pudo guardar la marca: ${error.message} Probá de nuevo.`);
+  } finally {
+    guardando.delete(casa.link);
+    if (esta === vuelta) dibujar();
+  }
 });
 
 const guardada = localStorage.getItem(SESION);

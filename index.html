@@ -55,7 +55,20 @@
   .ir:focus-visible { outline: none; }
   .tambien { position: relative; z-index: 1; font-size: 14px; color: var(--muted); }
   .tambien a { color: var(--accent); }
-  @media (max-width: 640px) { .lista { grid-template-columns: 1fr; } .meta { order: 3; flex-basis: 100%; } }
+  .vistas { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 12px; background: var(--bg); }
+  .vistas button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; white-space: nowrap; }
+  .vistas button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  .vistas span { opacity: .75; font-variant-numeric: tabular-nums; }
+  .vacia { color: var(--muted); }
+  .no-publicada { color: var(--alerta); font-size: 14px; font-weight: 600; }
+  /* por encima del enlace que cubre la tarjeta */
+  .marcar { position: relative; z-index: 1; display: flex; gap: 8px; margin-top: 8px; }
+  .marcar button { flex: 1; min-height: 40px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 14px; }
+  .marcar [data-marca="favorita"][aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .marcar button:disabled { opacity: .6; cursor: wait; }
+  .aviso { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; }
+  @media (max-width: 640px) { .lista { grid-template-columns: 1fr; } .meta { order: 3; flex-basis: 100%; }
+                              .vistas { display: grid; grid-template-columns: 1fr 1fr; } }
 </style>
 <script type="module" src="pagina.js"></script>
 </head>
@@ -73,7 +86,9 @@
     <p class="mensaje" id="mensaje" role="alert"></p>
   </form>
   <p class="estado" id="estado" role="status" hidden></p>
+  <nav class="vistas" id="vistas" aria-label="Vistas" hidden></nav>
   <div class="lista" id="lista"></div>
+  <p class="aviso" id="aviso" role="alert" hidden></p>
 </main>
 </body>
 </html>
