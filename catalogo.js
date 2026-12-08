@@ -180,12 +180,12 @@ const ORDENES = {
 
 // Las vistas del Catalogo, con los filtros y el orden puestos. Nueva: aparecio en la ultima busqueda.
 // Las Descartadas salen de todas menos la suya.
-// primera: el link de una Publicacion (el enlace de Telegram). Su Casa va primera en sus vistas aunque los filtros la
+// linkPrimera: el link de una Publicacion (el enlace de Telegram). Su Casa va primera en sus vistas aunque los filtros la
 // escondan, y v.primera dice en que vista quedo.
-export function vistas(casas, marcas, ultimaFecha, filtros = FILTROS, primera = null) {
+export function vistas(casas, marcas, ultimaFecha, filtros = FILTROS, linkPrimera = null) {
   const v = { "sin-revisar": [], favoritas: [], nuevas: [], descartadas: [] };
   const orden = ORDENES[filtros.orden] || ORDENES.puntaje;
-  const destacada = primera && casas.find(c => links(c).includes(primera));
+  const destacada = linkPrimera && casas.find(c => links(c).includes(linkPrimera));
   // dos datos que faltan dan Infinity - Infinity = NaN: cuentan como iguales
   const resto = casas.filter(c => c !== destacada && cumple(c, filtros)).sort((a, b) => orden(a, b) || 0);
   for (const c of destacada ? [destacada, ...resto] : resto) {

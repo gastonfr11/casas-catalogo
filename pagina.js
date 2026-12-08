@@ -13,7 +13,7 @@ const VISTAS = [["sin-revisar", "Sin revisar"], ["favoritas", "Favoritas"], ["nu
                 ["posibles", "Posibles repetidas"]];
 
 let datos = null, clave = null, actual = "sin-revisar", filtros = guardados();
-let primera = null;  // el link del enlace de Telegram (#casa=...): esa Casa va primera
+let linkPrimera = null;  // el link del enlace de Telegram (#casa=...): esa Casa va primera hasta volver a cargar
 const guardando = new Set();  // links de las Casas cuya marca se esta guardando
 
 function pantalla({ ingreso = false, estado = "", meta = "" }) {
@@ -28,7 +28,7 @@ function pantalla({ ingreso = false, estado = "", meta = "" }) {
 }
 
 function dibujar() {
-  const v = vistas(datos.casas, datos.marcas, datos.ultima.fecha, filtros, primera);
+  const v = vistas(datos.casas, datos.marcas, datos.ultima.fecha, filtros, linkPrimera);
   const posibles = posiblesRepetidas(datos.posibles, datos.casas, datos.repetidas);  // sin filtros: son pocas y hay que decidirlas todas
   v.posibles = posibles.flat();
   const puestos = Object.keys(FILTROS).filter(k => k !== "orden" && JSON.stringify(filtros[k]) !== JSON.stringify(FILTROS[k])).length;
@@ -234,14 +234,17 @@ async function mostrar(abierta) {
     clave = abierta;
     localStorage.setItem(SESION, clave);
     // se lee aca y no al abrir la pagina: quien no tenia la sesion abierta entra y llega igual a esa Casa
-    primera = new URLSearchParams(location.hash.slice(1)).get("casa");
+    linkPrimera = new URLSearchParams(location.hash.slice(1)).get("casa");
+    // se usa una vez: al recargar, o al salir y volver a entrar, el Catalogo vuelve a abrir como siempre
+    if (linkPrimera) history.replaceState(null, "", location.pathname + location.search);
     const barrios = new Map();
     for (const c of datos.casas) if (c.barrio && !barrios.has(comparable(c.barrio))) barrios.set(comparable(c.barrio), c.barrio);
     $("filtros").elements.barrio.innerHTML = `<option value="">Todos</option>`
       + [...barrios.values()].sort((a, b) => a.localeCompare(b, "es")).map(b => `<option>${esc(b)}</option>`).join("");
     alFormulario(filtros);
     filtros = desdeFormulario();
-    actual = vistas(datos.casas, datos.marcas, datos.ultima.fecha, filtros, primera).primera || "sin-revisar";
+    actual = vistas(datos.casas, datos.marcas, datos.ultima.fecha, filtros, linkPrimera).primera || "sin-revisar";
+    if (linkPrimera && $("contenido").dataset.modo === "mapa") $("cambiar-modo").click();  // la Casa se ve primera en la lista
     ajustarMapa = true;
     pantalla({ meta: resumen(datos.ultima) });
     dibujar();
