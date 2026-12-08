@@ -162,6 +162,7 @@ function tarjeta(c, marca) {
     <div class="foto">${web(c.foto) && `<img src="${web(c.foto)}" alt="" loading="lazy" decoding="async">`}</div>
     <div class="cuerpo">
       <div class="fila"><span class="precio">US$ ${numero(c.precio)}</span><span class="puntaje">Puntaje ${esc(c.puntos)}</span></div>
+      ${c.baja ? `<div class="baja">Bajó US$ ${numero(c.baja.antes - c.precio)} · antes US$ ${numero(c.baja.antes)}, el ${Number(c.baja.fecha.slice(8))}/${Number(c.baja.fecha.slice(5, 7))}</div>` : ""}
       ${c.disponible === false ? `<div class="no-publicada">Dejó de publicarse</div>` : ""}
       ${(c.sin_confirmar || []).map(n => `<span class="sin-confirmar" title="Ningún Portal lo informa: hay que preguntarlo">${esc(n)} sin confirmar</span>`).join(" ")}
       <div class="barrio">${esc(c.barrio) || "Sin barrio"}</div>
