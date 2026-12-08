@@ -85,7 +85,7 @@
                               .vistas { display: grid; grid-template-columns: 1fr 1fr; flex-basis: 100%; }
                               .abrir-filtros, .cambiar-modo { flex: 1; } }
 
-  /* Mapa: en el celular se alterna con la lista; en pantalla ancha van lado a lado */
+  /* Mapa: vista aparte que se alterna con la lista, en el celular y en la computadora */
   .cambiar-modo { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
   /* z-index 0: las capas de Leaflet quedan adentro y no tapan la barra pegada arriba */
   /* .mapa adelante: el CSS de Leaflet llega despues y empataria */
@@ -107,13 +107,6 @@
   .mapa .popup-casa a { color: var(--accent); }
   /* por encima del enlace que cubre la tarjeta */
   .mapa .popup-casa a.leaflet-popup-close-button { z-index: 2; color: var(--ink); background: var(--card); border-radius: 0 0 0 10px; }
-  @media (min-width: 1000px) {
-    .contenido { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
-    .contenido[data-modo] .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
-    .contenido[data-modo] .mapa { display: block; position: sticky; top: 64px; height: calc(100vh - 80px); }
-    .contenido.sin-mapa { display: block; }
-    .contenido.sin-mapa[data-modo] .mapa, .cambiar-modo { display: none; }
-  }
 </style>
 <script type="module" src="pagina.js"></script>
 </head>
