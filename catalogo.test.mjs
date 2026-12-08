@@ -244,3 +244,11 @@ test("decidir una Posible repetida la guarda y conserva lo que otra persona deci
     misma: [["t://viejo", "t://viejo-2"], ["t://a", "t://b"]], distintas: [["t://x", "t://y"], ["t://c", "t://d"]] });
   assert.equal(gh.pedidos.filter(p => p.metodo === "PUT").length, 3);
 });
+
+test("la última decisión sobre unas Publicaciones reemplaza a la contraria, así la búsqueda la puede aplicar", async () => {
+  const gh = github({ "repetidas.json": { misma: [], distintas: [["t://a", "t://b"], ["t://x", "t://y"]] } });
+  await decidirRepetida("clave", ["t://a", "t://b"], "misma", gh.pedir);
+  assert.deepEqual(gh.archivos["repetidas.json"], { misma: [["t://a", "t://b"]], distintas: [["t://x", "t://y"]] });
+  await decidirRepetida("clave", ["t://b", "t://a"], "distintas", gh.pedir);
+  assert.deepEqual(gh.archivos["repetidas.json"], { misma: [], distintas: [["t://x", "t://y"], ["t://b", "t://a"]] });
+});

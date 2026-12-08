@@ -77,12 +77,12 @@
   .no-publicada { color: var(--alerta); font-size: 14px; font-weight: 600; }
   .motivos { font-size: 13px; color: var(--muted); line-height: 1.4; }
   .motivos b { font-weight: 600; color: var(--ink); }
-  .lista .grupo { grid-column: 1 / -1; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
-  .grupo h2 { margin: 0 0 10px; font-size: 16px; }
+  .lista .posible { grid-column: 1 / -1; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+  .posible h2 { margin: 0 0 10px; font-size: 16px; }
   /* dos columnas tambien en el celular, para comparar; lo que no ayuda a comparar se oculta */
   .lado-a-lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .grupo .marcar, .grupo .motivos { display: none; }
-  .grupo .precio { font-size: 16px; }
+  .posible .marcar, .posible .motivos { display: none; }
+  .posible .precio { font-size: 16px; }
   .decidir { display: flex; gap: 8px; margin-top: 12px; }
   .decidir button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; font-weight: 600; }
   .sin-confirmar { align-self: flex-start; padding: 2px 8px; border: 1px dashed var(--alerta); border-radius: 999px; color: var(--alerta); font-size: 13px; }

@@ -116,10 +116,19 @@ export function marcar(clave, casa, marca, pedir = fetch) {
     `${marca === "favorita" ? "Favorita" : marca === "descartada" ? "Descartada" : "Sin revisar"}: ${casa.link}`, pedir);
 }
 
-// Guarda lo que el Grupo decidio de una Posible repetida (grupo: los links de sus Casas): "misma" o "distintas"
-export function decidirRepetida(clave, grupo, decision, pedir = fetch) {
-  return guardar(clave, "repetidas.json", repetidas => { (repetidas[decision] ||= []).push(grupo); },
-    `Repetidas, ${decision === "misma" ? "es la misma" : "son distintas"}: ${grupo.join(" ")}`, pedir);
+// Anota en repetidas lo que el Grupo decidio de una Posible repetida (links: los de sus Casas): "misma" o "distintas".
+// La ultima decision manda: se borra la contraria sobre esas mismas Publicaciones, si no la busqueda no podria aplicarla.
+export function aplicarDecision(repetidas, links, decision) {
+  const otra = decision === "misma" ? "distintas" : "misma", estas = new Set(links);
+  repetidas[otra] = (repetidas[otra] || []).filter(g => g.filter(l => estas.has(l)).length < 2);
+  (repetidas[decision] ||= []).push(links);
+  return repetidas;
+}
+
+// Guarda la decision sobre una Posible repetida
+export function decidirRepetida(clave, links, decision, pedir = fetch) {
+  return guardar(clave, "repetidas.json", repetidas => aplicarDecision(repetidas, links, decision),
+    `Repetidas, ${decision === "misma" ? "es la misma" : "son distintas"}: ${links.join(" ")}`, pedir);
 }
 
 // Las Posibles repetidas que faltan decidir, cada una con sus Casas. Las que ya decidio el Grupo, aunque la busqueda
