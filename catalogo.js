@@ -116,7 +116,7 @@ export const portalDe = link => {
 
 // Filtros sin poner. Los numeros vacios son null; extras: patio, barbacoa, jardin, luminoso.
 export const FILTROS = { texto: "", barrio: "", portal: "", precioMax: null, kmMax: null, dormMin: null, banosMin: null,
-                         extras: [], soloPublicadas: false, orden: "puntaje" };
+                         extras: [], soloPublicadas: false, soloConfirmadas: false, orden: "puntaje" };
 
 // sin tildes ni mayusculas: "Union" de un Portal es "Unión" de otro
 export const comparable = s => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -132,7 +132,8 @@ function cumple(c, f) {
     && (f.dormMin == null || Number(c.dorm) >= f.dormMin)
     && (f.banosMin == null || Number(c.banos) >= f.banosMin)
     && f.extras.every(x => c[x] === true)
-    && (!f.soloPublicadas || c.disponible !== false);
+    && (!f.soloPublicadas || c.disponible !== false)
+    && (!f.soloConfirmadas || !c.sin_confirmar?.length);
 }
 
 // Lo que no se sabe (distancia, metros) va al final

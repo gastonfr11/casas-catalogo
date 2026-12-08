@@ -125,7 +125,7 @@ function desdeFormulario() {
   const leerNumero = k => f.get(k) === "" ? null : Number(f.get(k));
   return { texto: f.get("texto").trim(), barrio: f.get("barrio") ?? "", portal: f.get("portal") ?? "", precioMax: leerNumero("precioMax"),
            kmMax: leerNumero("kmMax"), dormMin: leerNumero("dormMin"), banosMin: leerNumero("banosMin"), extras: f.getAll("extras"),
-           soloPublicadas: f.has("soloPublicadas"), orden: f.get("orden") };
+           soloPublicadas: f.has("soloPublicadas"), soloConfirmadas: f.has("soloConfirmadas"), orden: f.get("orden") };
 }
 
 // Pone los filtros en el panel. El barrio se busca sin tildes: la lista lo escribe como lo trajo la primera Casa,
@@ -136,6 +136,7 @@ function alFormulario(f) {
   e.barrio.value = [...e.barrio.options].find(o => o.value && comparable(o.value) === comparable(f.barrio))?.value ?? "";
   for (const x of e.extras) x.checked = f.extras.includes(x.value);
   e.soloPublicadas.checked = f.soloPublicadas;
+  e.soloConfirmadas.checked = f.soloConfirmadas;
   if (!e.orden.value) e.orden.value = FILTROS.orden;
 }
 
@@ -157,6 +158,7 @@ function tarjeta(c, marca) {
     <div class="cuerpo">
       <div class="fila"><span class="precio">US$ ${numero(c.precio)}</span><span class="puntaje">Puntaje ${esc(c.puntos)}</span></div>
       ${c.disponible === false ? `<div class="no-publicada">Dejó de publicarse</div>` : ""}
+      ${(c.sin_confirmar || []).map(n => `<span class="sin-confirmar" title="Ningún Portal lo informa: hay que preguntarlo">${esc(n)} sin confirmar</span>`).join(" ")}
       <div class="barrio">${esc(c.barrio) || "Sin barrio"}</div>
       <div class="datos">${esc(medidas)}</div>
       ${lugar ? `<div class="datos" title="Estado y distancia al Punto de referencia">${esc(lugar)}</div>` : ""}

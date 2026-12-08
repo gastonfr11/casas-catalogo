@@ -157,7 +157,7 @@ const casaConDatos = (link, otros) => casa(link, { fuente: "InfoCasas", barrio: 
 test("cada filtro deja solo las Casas que lo cumplen, y la cantidad de cada vista los refleja", () => {
   const casas = [
     casaConDatos("https://www.infocasas.com.uy/a", { barrio: "Unión", titulo: "Casa con fondo", patio: true }),
-    casaConDatos("https://www.gallito.com.uy/b", { precio: 300000, dorm: 4, banos: 3, km: 6, barbacoa: true }),
+    casaConDatos("https://www.gallito.com.uy/b", { precio: 300000, dorm: 4, banos: 3, km: 6, barbacoa: true, sin_confirmar: ["garage"] }),
     casaConDatos("https://www.veocasas.com/c", { barrio: "Union", km: null, tambien: "https://www.gallito.com.uy/c2", desde: "2026-12-08" }),
     casaConDatos("https://www.infocasas.com.uy/d", { disponible: false }),
   ];
@@ -175,6 +175,7 @@ test("cada filtro deja solo las Casas que lo cumplen, y la cantidad de cada vist
   assert.deepEqual(links({ portal: "Gallito" })["sin-revisar"], ["b", "c"]);  // c tambien esta publicada en Gallito
   assert.deepEqual(links({ extras: ["patio"] })["sin-revisar"], ["a"]);
   assert.deepEqual(links({ soloPublicadas: true }).favoritas, []);
+  assert.deepEqual(links({ soloConfirmadas: true })["sin-revisar"], ["a", "c"]);  // b tiene el garage Sin confirmar
   assert.deepEqual(links({ portal: "Gallito" }), { "sin-revisar": ["b", "c"], favoritas: [], nuevas: ["c"], descartadas: [] });
 });
 

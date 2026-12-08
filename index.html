@@ -75,6 +75,7 @@
   .vistas span { opacity: .75; font-variant-numeric: tabular-nums; }
   .vacia { color: var(--muted); }
   .no-publicada { color: var(--alerta); font-size: 14px; font-weight: 600; }
+  .sin-confirmar { align-self: flex-start; padding: 2px 8px; border: 1px dashed var(--alerta); border-radius: 999px; color: var(--alerta); font-size: 13px; }
   /* por encima del enlace que cubre la tarjeta */
   .marcar { position: relative; z-index: 1; display: flex; gap: 8px; margin-top: 8px; }
   .marcar button { flex: 1; min-height: 40px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 14px; }
@@ -148,6 +149,7 @@
         <label class="marca"><input type="checkbox" name="extras" value="luminoso"> Luminoso</label>
       </fieldset>
       <label class="marca ancho"><input type="checkbox" name="soloPublicadas"> Ocultar las que dejaron de publicarse</label>
+      <label class="marca ancho"><input type="checkbox" name="soloConfirmadas"> Ocultar las que tienen garage o baños Sin confirmar</label>
       <button type="button" class="limpiar" id="limpiar">Limpiar filtros</button>
     </form>
   </div>
