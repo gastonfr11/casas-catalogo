@@ -163,6 +163,7 @@ function tarjeta(c, marca) {
       <div class="datos">${esc(medidas)}</div>
       ${lugar ? `<div class="datos" title="Estado y distancia al Punto de referencia">${esc(lugar)}</div>` : ""}
       <div class="titulo">${esc(c.titulo)}</div>
+      ${motivos(c.motivos)}
       ${web(c.link) ? `<a class="ir" href="${web(c.link)}" target="_blank" rel="noopener">Ver en ${portalDe(c.link)}</a>` : ""}
       ${otras.length ? `<div class="tambien">También en: ${otras.map(l => `<a href="${web(l)}" target="_blank" rel="noopener">${portalDe(l)}</a>`).join(", ")}</div>` : ""}
       <div class="marcar">
@@ -171,6 +172,13 @@ function tarjeta(c, marca) {
       </div>
     </div>
   </article>`;
+}
+
+// Lo que mas sumo y lo que mas resto al Puntaje, en palabras
+function motivos(m) {
+  const linea = (signo, lista) => lista?.length ? `<div><b>${signo}</b> ${esc(lista.join(", "))}</div>` : "";
+  const texto = m ? linea("Suma:", m.suman) + linea("Resta:", m.restan) : "";
+  return texto && `<div class="motivos" title="Por qué tiene este Puntaje">${texto}</div>`;
 }
 
 function resumen(ultima) {
