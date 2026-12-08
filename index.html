@@ -1,7 +1,79 @@
 <!doctype html>
 <html lang="es">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<!-- La clave queda guardada en el dispositivo y los textos vienen de los Portales: ningun script que no sea de esta pagina -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Catálogo</title>
-<p>En construcción.</p>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #fff; --ink: #1f1d1a; --muted: #6f6a61; --line: #e4e0d6;
+    --accent: #2f6b4f; --accent-soft: #e3efe8; --alerta: #b5462f; --foto: #e9e5dc;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #171614; --card: #211f1c; --ink: #eeeae2; --muted: #a39d92; --line: #35322d;
+            --accent: #7cc39f; --accent-soft: #24352c; --alerta: #f08a6f; --foto: #2c2925; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  .meta { color: var(--muted); font-size: 14px; flex: 1 1 auto; }
+  .meta .alerta { color: var(--alerta); }
+  button { font: inherit; cursor: pointer; }
+  .salir { margin-left: auto; order: 2; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 4px 14px; font-size: 14px; }
+  main { padding: 16px; max-width: 1200px; margin: 0 auto; }
+  [hidden] { display: none !important; }
+
+  form { max-width: 340px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+  form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+  form input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+  form button { padding: 11px; border: 0; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 600; }
+  form button:disabled { opacity: .6; cursor: wait; }
+  .aviso { min-height: 1.4em; margin: 0; color: var(--alerta); font-size: 14px; }
+  .estado { text-align: center; color: var(--muted); padding: 60px 0; }
+
+  .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .casa { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+  .casa:hover { border-color: var(--accent); }
+  .casa:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .foto { aspect-ratio: 4 / 3; background: var(--foto); }
+  .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .cuerpo { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; }
+  .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .precio { font-weight: 700; font-size: 19px; font-variant-numeric: tabular-nums; }
+  .puntaje { font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+  .barrio { font-weight: 600; }
+  .datos { color: var(--muted); font-size: 14px; }
+  .titulo { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  /* toda la tarjeta abre la Publicacion; los enlaces de "Tambien en" quedan por encima */
+  .ir { color: var(--accent); font-size: 14px; margin-top: 4px; }
+  .ir::after { content: ""; position: absolute; inset: 0; }
+  .ir:focus-visible { outline: none; }
+  .tambien { position: relative; z-index: 1; font-size: 14px; color: var(--muted); }
+  .tambien a { color: var(--accent); }
+  @media (max-width: 640px) { .lista { grid-template-columns: 1fr; } .meta { order: 3; flex-basis: 100%; } }
+</style>
+<script type="module" src="pagina.js"></script>
+</head>
+<body>
+<header>
+  <h1>Casas</h1>
+  <span class="meta" id="meta"></span>
+  <button class="salir" id="salir" hidden>Cerrar sesión</button>
+</header>
+<main>
+  <form id="ingreso" hidden>
+    <label>Usuario <input id="usuario" autocomplete="username" autocapitalize="none" required></label>
+    <label>Contraseña <input id="contrasena" type="password" autocomplete="current-password" required></label>
+    <button id="entrar">Entrar</button>
+    <p class="aviso" id="aviso" role="alert"></p>
+  </form>
+  <p class="estado" id="estado" hidden></p>
+  <div class="lista" id="lista"></div>
+</main>
+</body>
+</html>
