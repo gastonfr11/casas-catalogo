@@ -1,6 +1,6 @@
 // Lo que se dibuja: ingreso, sesion guardada, las vistas, el panel de filtros y una tarjeta por Casa con sus botones
 // para marcarla. Los datos, las marcas, los filtros y las vistas los resuelve catalogo.js.
-import { abrir, leer, marcar, aplicar, marcaDe, vistas, enMapa, encuadre, AccesoVencido, PORTALES, portalDe, FILTROS, comparable } from "./catalogo.js";
+import { abrir, leer, marcar, aplicar, marcaDe, vistas, posiblesRepetidas, decidirRepetida, enMapa, encuadre, AccesoVencido, PORTALES, portalDe, FILTROS, comparable } from "./catalogo.js";
 
 const SESION = "casas-clave", GUARDADOS = "casas-filtros";
 const $ = id => document.getElementById(id);
@@ -9,7 +9,8 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 // solo direcciones web: un dato que venga de un Portal no puede ejecutar nada en esta pagina, que guarda la clave
 const web = u => /^https:\/\//.test(u || "") ? esc(u) : "";
 const numero = n => Number(n).toLocaleString("es-UY");
-const VISTAS = [["sin-revisar", "Sin revisar"], ["favoritas", "Favoritas"], ["nuevas", "Nuevas"], ["descartadas", "Descartadas"]];
+const VISTAS = [["sin-revisar", "Sin revisar"], ["favoritas", "Favoritas"], ["nuevas", "Nuevas"], ["descartadas", "Descartadas"],
+                ["posibles", "Posibles repetidas"]];
 
 let datos = null, clave = null, actual = "sin-revisar", filtros = guardados();
 const guardando = new Set();  // links de las Casas cuya marca se esta guardando
@@ -27,14 +28,18 @@ function pantalla({ ingreso = false, estado = "", meta = "" }) {
 
 function dibujar() {
   const v = vistas(datos.casas, datos.marcas, datos.ultima.fecha, filtros);
+  const grupos = posiblesRepetidas(datos.posibles, datos.casas, datos.repetidas);  // sin filtros: son pocas y hay que decidirlas todas
+  v.posibles = grupos.flat();
   const puestos = Object.keys(FILTROS).filter(k => k !== "orden" && JSON.stringify(filtros[k]) !== JSON.stringify(FILTROS[k])).length;
   $("barra").hidden = false;
   $("vistas").innerHTML = VISTAS.map(([id, nombre]) =>
-    `<button data-vista="${id}" aria-pressed="${id === actual}">${nombre} <span>${v[id].length}</span></button>`).join("");
+    `<button data-vista="${id}" aria-pressed="${id === actual}">${nombre} <span>${id === "posibles" ? grupos.length : v[id].length}</span></button>`).join("");
   $("abrir-filtros").textContent = puestos ? `Filtros · ${puestos}` : "Filtros";
   $("contenido").hidden = false;
-  $("lista").innerHTML = v[actual].map(c => tarjeta(c, marcaDe(c, datos.marcas))).join("")
-    || `<p class="vacia">${puestos ? "No hay Casas con estos filtros." : "No hay Casas en esta vista."}</p>`;
+  $("lista").innerHTML = actual === "posibles"
+    ? grupos.map(grupo).join("") || `<p class="vacia">No hay Posibles repetidas para decidir.</p>`
+    : v[actual].map(c => tarjeta(c, marcaDe(c, datos.marcas))).join("")
+      || `<p class="vacia">${puestos ? "No hay Casas con estos filtros." : "No hay Casas en esta vista."}</p>`;
   dibujarMapa(v[actual]);
 }
 
@@ -172,6 +177,15 @@ function tarjeta(c, marca) {
       </div>
     </div>
   </article>`;
+}
+
+// Una Posible repetida: sus Casas lado a lado y la decision del Grupo
+function grupo(casas) {
+  return `<section class="grupo" data-grupo="${esc(casas.map(c => c.link).join(" "))}">
+    <h2>¿Es la misma Casa?</h2>
+    <div class="lado-a-lado">${casas.map(c => tarjeta(c, marcaDe(c, datos.marcas))).join("")}</div>
+    <div class="decidir"><button data-decision="misma">Es la misma</button><button data-decision="distintas">Son distintas</button></div>
+  </section>`;
 }
 
 // Lo que mas sumo y lo que mas resto al Puntaje, en palabras
@@ -312,6 +326,25 @@ document.addEventListener("click", async e => {
   } finally {
     guardando.delete(casa.link);
     if (esta === vuelta) dibujar();
+  }
+});
+
+// La decision sobre una Posible repetida: el grupo sale de la vista enseguida; si no se pudo guardar, vuelve con un aviso.
+document.addEventListener("click", async e => {
+  const boton = e.target.closest("[data-decision]");
+  if (!boton) return;
+  const links = boton.closest(".grupo").dataset.grupo.split(" "), decision = boton.dataset.decision, esta = vuelta;
+  const lista = (datos.repetidas[decision] ||= []);
+  lista.push(links);
+  dibujar();
+  try {
+    await decidirRepetida(clave, links, decision);
+  } catch (error) {
+    if (esta !== vuelta) return;
+    if (error instanceof AccesoVencido) return vencido(error);
+    lista.splice(lista.indexOf(links), 1);
+    avisar(`No se pudo guardar la decisión: ${error.message} Probá de nuevo.`);
+    dibujar();
   }
 });
 

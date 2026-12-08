@@ -41,10 +41,10 @@
   .casa { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
   .casa:hover { border-color: var(--accent); }
   .casa:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .foto { aspect-ratio: 4 / 3; background: var(--foto); }
+  .foto { aspect-ratio: 4 / 3; background: var(--foto); overflow: hidden; }  /* overflow: una foto vertical no estira la tarjeta angosta */
   .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .cuerpo { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; }
-  .fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .fila { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 8px; }
   .precio { font-weight: 700; font-size: 19px; font-variant-numeric: tabular-nums; }
   .puntaje { font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
   .barrio { font-weight: 600; }
@@ -77,6 +77,14 @@
   .no-publicada { color: var(--alerta); font-size: 14px; font-weight: 600; }
   .motivos { font-size: 13px; color: var(--muted); line-height: 1.4; }
   .motivos b { font-weight: 600; color: var(--ink); }
+  .lista .grupo { grid-column: 1 / -1; padding: 14px; border: 1px solid var(--line); border-radius: 14px; }
+  .grupo h2 { margin: 0 0 10px; font-size: 16px; }
+  /* dos columnas tambien en el celular, para comparar; lo que no ayuda a comparar se oculta */
+  .lado-a-lado { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .grupo .marcar, .grupo .motivos { display: none; }
+  .grupo .precio { font-size: 16px; }
+  .decidir { display: flex; gap: 8px; margin-top: 12px; }
+  .decidir button { flex: 1; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; font-weight: 600; }
   .sin-confirmar { align-self: flex-start; padding: 2px 8px; border: 1px dashed var(--alerta); border-radius: 999px; color: var(--alerta); font-size: 13px; }
   /* por encima del enlace que cubre la tarjeta */
   .marcar { position: relative; z-index: 1; display: flex; gap: 8px; margin-top: 8px; }
@@ -86,6 +94,7 @@
   .aviso { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; }
   @media (max-width: 640px) { .lista { grid-template-columns: 1fr; } .meta { order: 3; flex-basis: 100%; }
                               .vistas { display: grid; grid-template-columns: 1fr 1fr; flex-basis: 100%; }
+                              .vistas button:last-child:nth-child(odd) { grid-column: 1 / -1; }
                               .abrir-filtros, .cambiar-modo { flex: 1; } }
 
   /* Mapa: vista aparte que se alterna con la lista, en el celular y en la computadora */

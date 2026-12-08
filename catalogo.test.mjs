@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abrir, leer, marcar, vistas, FILTROS, enMapa, encuadre } from "./catalogo.js";
+import { abrir, leer, marcar, vistas, FILTROS, enMapa, encuadre, posiblesRepetidas, decidirRepetida } from "./catalogo.js";
 
 const CONTRASENA = "una frase bastante larga";
 
@@ -26,8 +26,10 @@ test("un usuario creado por el comando entra y recupera la clave", async () => {
   assert.ok(!JSON.stringify(usuarios).includes("clave-de-prueba"), "la clave no queda a la vista");
   const clave = await abrir(usuarios, "ana", CONTRASENA);
   assert.equal(clave, "clave-de-prueba");
-  const { pedir } = github({ "catalogo.json": { casas: [] }, "ultima.json": { fecha: "2026-12-08" }, "marcas.json": {} }, 200, clave);
-  assert.deepEqual(await leer(clave, pedir), { casas: [], ultima: { fecha: "2026-12-08" }, marcas: {} });
+  const { pedir } = github({ "catalogo.json": { casas: [] }, "ultima.json": { fecha: "2026-12-08" }, "marcas.json": {},
+                             "repetidas.json": { misma: [], distintas: [] } }, 200, clave);
+  assert.deepEqual(await leer(clave, pedir),
+    { casas: [], posibles: [], ultima: { fecha: "2026-12-08" }, marcas: {}, repetidas: { misma: [], distintas: [] } });
 });
 
 test("una contraseña equivocada o un usuario que no existe no entran", async () => {
@@ -73,17 +75,22 @@ function github(archivos, estado = 200, valida = null) {
 
 test("con la clave se leen el Catálogo, la última búsqueda y las marcas del repositorio privado", async () => {
   const { pedir, pedidos } = github({
-    "catalogo.json": { casas: [{ link: "t://baja", puntos: 3 }, { link: "t://alta", puntos: 9 }, { link: "t://media", puntos: 5 }] },
+    "catalogo.json": { casas: [{ link: "t://baja", puntos: 3 }, { link: "t://alta", puntos: 9 }, { link: "t://media", puntos: 5 }],
+                       posibles: [["t://baja", "t://media"]] },
     "ultima.json": { fecha: "2026-12-08", caidas: ["casasymas"] },
     "marcas.json": { "t://alta": "favorita" },
+    "repetidas.json": { misma: [["t://a", "t://b"]], distintas: [] },
   });
-  const { casas, ultima, marcas } = await leer("clave-de-prueba", pedir);
+  const { casas, posibles, ultima, marcas, repetidas } = await leer("clave-de-prueba", pedir);
+  assert.deepEqual(posibles, [["t://baja", "t://media"]]);
+  assert.deepEqual(repetidas, { misma: [["t://a", "t://b"]], distintas: [] });
   assert.deepEqual(casas.map(c => c.link), ["t://baja", "t://alta", "t://media"]);
   assert.deepEqual(ultima, { fecha: "2026-12-08", caidas: ["casasymas"] });
   assert.deepEqual(marcas, { "t://alta": "favorita" });
   assert.deepEqual(pedidos.map(p => p.url).sort(), [
     "https://api.github.com/repos/gastonfr11/casas/contents/catalogo.json",
     "https://api.github.com/repos/gastonfr11/casas/contents/marcas.json",
+    "https://api.github.com/repos/gastonfr11/casas/contents/repetidas.json",
     "https://api.github.com/repos/gastonfr11/casas/contents/ultima.json"]);
   assert.ok(pedidos.every(p => p.clave === "Bearer clave-de-prueba"));
 });
@@ -209,4 +216,31 @@ test("el mapa encuadra las Casas cerca del Punto de referencia, sin las que un P
   assert.deepEqual(encuadre([pocitos, nuevaHelvecia, carrasco], referencia), [pocitos, carrasco, referencia]);
   assert.deepEqual(encuadre([nuevaHelvecia], referencia), [nuevaHelvecia, referencia]);  // si todas quedan lejos, se ven igual
   assert.deepEqual(encuadre([pocitos, nuevaHelvecia], null), [pocitos, nuevaHelvecia]);  // sin Punto de referencia, todas
+});
+
+// Posibles repetidas: grupos de Casas que la busqueda no unio sola. El Grupo decide "es la misma" o "son distintas"
+// en repetidas.json ({misma: [grupos de links], distintas: [grupos de links]}), que escribe solo esta pagina.
+test("la vista de Posibles repetidas muestra los grupos sin decidir, con sus Casas", () => {
+  const casas = [casa("t://a"), casa("t://b"), casa("t://c"), casa("t://d"), casa("t://e"), casa("t://f")];
+  const repetidas = { misma: [["t://c", "t://d"]], distintas: [["t://f", "t://e"]] };
+  const grupos = posiblesRepetidas([["t://a", "t://b"], ["t://c", "t://d"], ["t://e", "t://f"], ["t://a", "t://ya-no-esta"]], casas, repetidas);
+  assert.deepEqual(grupos.map(g => g.map(c => c.link)), [["t://a", "t://b"]]);  // decididos o con una sola Casa: afuera
+  assert.deepEqual(posiblesRepetidas(undefined, casas, repetidas), []);  // un Catalogo de antes de este dato
+});
+
+test("decidir una Posible repetida la guarda y conserva lo que otra persona decidió mientras tanto", async () => {
+  const gh = github({ "repetidas.json": { misma: [["t://viejo", "t://viejo-2"]], distintas: [] } });
+  let primera = true;
+  const pedir = async (url, opciones) => {
+    if (opciones.method === "PUT" && primera) {
+      primera = false;
+      gh.otraPersona("repetidas.json", r => { r.distintas.push(["t://x", "t://y"]); });
+    }
+    return gh.pedir(url, opciones);
+  };
+  await decidirRepetida("clave", ["t://a", "t://b"], "misma", pedir);
+  await decidirRepetida("clave", ["t://c", "t://d"], "distintas", gh.pedir);
+  assert.deepEqual(gh.archivos["repetidas.json"], {
+    misma: [["t://viejo", "t://viejo-2"], ["t://a", "t://b"]], distintas: [["t://x", "t://y"], ["t://c", "t://d"]] });
+  assert.equal(gh.pedidos.filter(p => p.metodo === "PUT").length, 3);
 });

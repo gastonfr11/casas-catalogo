@@ -62,18 +62,37 @@ async function archivo(clave, ruta, pedir) {
   return (await comprobar(await pedir(REPO + ruta, { headers: cabeceras(clave, "application/vnd.github.raw+json") }), ruta)).json();
 }
 
-// marcas.json: {link de una Publicacion: "favorita" | "descartada"}. Lo escribe solo esta pagina; la busqueda lo lee.
-// Se lee con su sha, que GitHub pide para guardar encima. Sin cache: un sha viejo haria fallar el guardado.
-async function leerMarcas(clave, pedir) {
-  const r = comprobar(await pedir(REPO + "marcas.json", { cache: "no-store", headers: cabeceras(clave, "application/vnd.github+json") }), "marcas.json");
+// Los dos archivos que escribe solo esta pagina y la busqueda lee:
+// marcas.json: {link de una Publicacion: "favorita" | "descartada"};
+// repetidas.json: {misma: [grupos de links], distintas: [grupos de links]}.
+// Se leen con su sha, que GitHub pide para guardar encima. Sin cache: un sha viejo haria fallar el guardado.
+async function leerConSha(clave, ruta, pedir) {
+  const r = comprobar(await pedir(REPO + ruta, { cache: "no-store", headers: cabeceras(clave, "application/vnd.github+json") }), ruta);
   const { sha, content } = await r.json();
-  return { sha, marcas: JSON.parse(new TextDecoder().decode(de64(content))) };
+  return { sha, datos: JSON.parse(new TextDecoder().decode(de64(content))) };
+}
+
+// Si otra persona guardo despues de que se leyo, GitHub responde 409: se vuelve a leer, se aplica el cambio
+// de nuevo y se reintenta, asi no se pisa lo suyo. Devuelve los datos guardados.
+async function guardar(clave, ruta, cambiar, mensaje, pedir) {
+  for (let intento = 0; intento < 4; intento++) {
+    if (intento) await new Promise(listo => setTimeout(listo, 300 * intento));
+    const { sha, datos } = await leerConSha(clave, ruta, pedir);
+    cambiar(datos);
+    const r = await pedir(REPO + ruta, { method: "PUT", headers: cabeceras(clave, "application/vnd.github+json"),
+      body: JSON.stringify({ message: mensaje, content: a64(texto.encode(JSON.stringify(datos, null, 1) + "\n")), sha }) });
+    if (r.status !== 409) {
+      comprobar(r, ruta);
+      return datos;
+    }
+  }
+  throw new Error("Varias personas estaban guardando a la vez.");
 }
 
 export async function leer(clave, pedir = fetch) {
-  const [catalogo, ultima, { marcas }] = await Promise.all(
-    [archivo(clave, "catalogo.json", pedir), archivo(clave, "ultima.json", pedir), leerMarcas(clave, pedir)]);
-  return { casas: catalogo.casas, ultima, marcas };
+  const [catalogo, ultima, marcas, repetidas] = await Promise.all([archivo(clave, "catalogo.json", pedir),
+    archivo(clave, "ultima.json", pedir), leerConSha(clave, "marcas.json", pedir), leerConSha(clave, "repetidas.json", pedir)]);
+  return { casas: catalogo.casas, posibles: catalogo.posibles || [], ultima, marcas: marcas.datos, repetidas: repetidas.datos };
 }
 
 const links = casa => [casa.link, ...(casa.tambien || "").split(" ").filter(Boolean)];
@@ -91,22 +110,26 @@ export function aplicar(marcas, casa, marca) {
   return marcas;
 }
 
-// Guarda la marca de una Casa. Si otra persona guardo despues de que se leyo, GitHub responde 409:
-// se vuelve a leer, se aplica de nuevo y se reintenta, asi no se pisa su marca.
-export async function marcar(clave, casa, marca, pedir = fetch) {
-  for (let intento = 0; intento < 4; intento++) {
-    if (intento) await new Promise(listo => setTimeout(listo, 300 * intento));
-    const { sha, marcas } = await leerMarcas(clave, pedir);
-    aplicar(marcas, casa, marca);
-    const r = await pedir(REPO + "marcas.json", { method: "PUT", headers: cabeceras(clave, "application/vnd.github+json"),
-      body: JSON.stringify({ message: `${marca === "favorita" ? "Favorita" : marca === "descartada" ? "Descartada" : "Sin revisar"}: ${casa.link}`,
-                             content: a64(texto.encode(JSON.stringify(marcas, null, 1) + "\n")), sha }) });
-    if (r.status !== 409) {
-      comprobar(r, "marcas.json");
-      return marcas;
-    }
-  }
-  throw new Error("Varias personas estaban marcando a la vez.");
+// Guarda la marca de una Casa
+export function marcar(clave, casa, marca, pedir = fetch) {
+  return guardar(clave, "marcas.json", marcas => aplicar(marcas, casa, marca),
+    `${marca === "favorita" ? "Favorita" : marca === "descartada" ? "Descartada" : "Sin revisar"}: ${casa.link}`, pedir);
+}
+
+// Guarda lo que el Grupo decidio de una Posible repetida (grupo: los links de sus Casas): "misma" o "distintas"
+export function decidirRepetida(clave, grupo, decision, pedir = fetch) {
+  return guardar(clave, "repetidas.json", repetidas => { (repetidas[decision] ||= []).push(grupo); },
+    `Repetidas, ${decision === "misma" ? "es la misma" : "son distintas"}: ${grupo.join(" ")}`, pedir);
+}
+
+// Las Posibles repetidas que faltan decidir, cada una con sus Casas. Las que ya decidio el Grupo, aunque la busqueda
+// todavia no las haya aplicado, no se vuelven a preguntar.
+export function posiblesRepetidas(grupos, casas, repetidas) {
+  const porLink = new Map(casas.map(c => [c.link, c]));
+  const decididas = [...(repetidas.misma || []), ...(repetidas.distintas || [])].map(g => new Set(g));
+  return (grupos || []).map(g => g.filter(l => porLink.has(l)))
+    .filter(g => g.length > 1 && !decididas.some(d => g.every(l => d.has(l))))
+    .map(g => g.map(l => porLink.get(l)));
 }
 
 export const PORTALES = { infocasas: "InfoCasas", gallito: "Gallito", century21: "Century 21", veocasas: "Veocasas", casasymas: "Casas y Más" };
