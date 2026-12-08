@@ -71,14 +71,14 @@ function github(archivos, estado = 200, valida = null) {
   return { pedir, pedidos, archivos, otraPersona };
 }
 
-test("con la clave se leen el Catálogo y la última búsqueda del repositorio privado, por Puntaje", async () => {
+test("con la clave se leen el Catálogo, la última búsqueda y las marcas del repositorio privado", async () => {
   const { pedir, pedidos } = github({
     "catalogo.json": { casas: [{ link: "t://baja", puntos: 3 }, { link: "t://alta", puntos: 9 }, { link: "t://media", puntos: 5 }] },
     "ultima.json": { fecha: "2026-12-08", caidas: ["casasymas"] },
     "marcas.json": { "t://alta": "favorita" },
   });
   const { casas, ultima, marcas } = await leer("clave-de-prueba", pedir);
-  assert.deepEqual(casas.map(c => c.link), ["t://alta", "t://media", "t://baja"]);
+  assert.deepEqual(casas.map(c => c.link), ["t://baja", "t://alta", "t://media"]);
   assert.deepEqual(ultima, { fecha: "2026-12-08", caidas: ["casasymas"] });
   assert.deepEqual(marcas, { "t://alta": "favorita" });
   assert.deepEqual(pedidos.map(p => p.url).sort(), [
@@ -151,15 +151,15 @@ test("si GitHub no guarda la marca, marcar falla para que el botón vuelva a com
 });
 
 // Filtros y orden: se aplican antes de repartir en vistas, asi la cantidad de cada vista refleja los filtros puestos
-const lugar = (link, otros) => casa(link, { fuente: "InfoCasas", barrio: "Prado", precio: 200000, dorm: 3, banos: 2, km: 2,
+const casaConDatos = (link, otros) => casa(link, { fuente: "InfoCasas", barrio: "Prado", precio: 200000, dorm: 3, banos: 2, km: 2,
   m2: 120, titulo: "Casa", patio: false, barbacoa: false, jardin: false, luminoso: false, ...otros });
 
 test("cada filtro deja solo las Casas que lo cumplen, y la cantidad de cada vista los refleja", () => {
   const casas = [
-    lugar("https://www.infocasas.com.uy/a", { barrio: "Unión", titulo: "Casa con fondo", patio: true }),
-    lugar("https://www.gallito.com.uy/b", { precio: 300000, dorm: 4, banos: 3, km: 6, barbacoa: true }),
-    lugar("https://www.veocasas.com/c", { barrio: "Union", km: null, tambien: "https://www.gallito.com.uy/c2", desde: "2026-12-08" }),
-    lugar("https://www.infocasas.com.uy/d", { disponible: false }),
+    casaConDatos("https://www.infocasas.com.uy/a", { barrio: "Unión", titulo: "Casa con fondo", patio: true }),
+    casaConDatos("https://www.gallito.com.uy/b", { precio: 300000, dorm: 4, banos: 3, km: 6, barbacoa: true }),
+    casaConDatos("https://www.veocasas.com/c", { barrio: "Union", km: null, tambien: "https://www.gallito.com.uy/c2", desde: "2026-12-08" }),
+    casaConDatos("https://www.infocasas.com.uy/d", { disponible: false }),
   ];
   const marcas = { "https://www.infocasas.com.uy/d": "favorita" };
   const links = filtros => Object.fromEntries(Object.entries(vistas(casas, marcas, "2026-12-08", { ...FILTROS, ...filtros }))
@@ -180,9 +180,9 @@ test("cada filtro deja solo las Casas que lo cumplen, y la cantidad de cada vist
 
 test("se ordena por Puntaje, precio, distancia, tamaño o más recientes", () => {
   const casas = [
-    lugar("a", { puntos: 5, precio: 250000, km: 3, m2: "90", desde: "2026-12-01" }),
-    lugar("b", { puntos: 9, precio: 280000, km: null, m2: null, desde: "2026-12-08" }),
-    lugar("c", { puntos: 5, precio: 150000, km: 1, m2: 200, desde: "2026-11-20" }),
+    casaConDatos("a", { puntos: 5, precio: 250000, km: 3, m2: "90", desde: "2026-12-01" }),
+    casaConDatos("b", { puntos: 9, precio: 280000, km: null, m2: null, desde: "2026-12-08" }),
+    casaConDatos("c", { puntos: 5, precio: 150000, km: 1, m2: 200, desde: "2026-11-20" }),
   ];
   const orden = o => vistas(casas, {}, "", { ...FILTROS, orden: o })["sin-revisar"].map(c => c.link);
   assert.deepEqual(orden("puntaje"), ["b", "c", "a"]);  // a igual Puntaje, la mas cerca primero

@@ -35,10 +35,10 @@ function dibujar() {
     || `<p class="vacia">${puestos ? "No hay Casas con estos filtros." : "No hay Casas en esta vista."}</p>`;
 }
 
-// Los filtros quedan guardados en el dispositivo
+// Los filtros quedan guardados en el dispositivo. El orden no: el Catalogo siempre abre por Puntaje.
 function guardados() {
   try {
-    const f = { ...FILTROS, ...JSON.parse(localStorage.getItem(GUARDADOS)) };
+    const f = { ...FILTROS, ...JSON.parse(localStorage.getItem(GUARDADOS)), orden: FILTROS.orden };
     return Array.isArray(f.extras) ? f : { ...FILTROS };
   } catch {
     return { ...FILTROS };
@@ -47,25 +47,26 @@ function guardados() {
 
 function desdeFormulario() {
   const f = new FormData($("filtros"));
-  const numero = k => f.get(k) === "" ? null : Number(f.get(k));
-  return { texto: f.get("texto").trim(), barrio: f.get("barrio"), portal: f.get("portal"), precioMax: numero("precioMax"),
-           kmMax: numero("kmMax"), dormMin: numero("dormMin"), banosMin: numero("banosMin"), extras: f.getAll("extras"),
+  const leerNumero = k => f.get(k) === "" ? null : Number(f.get(k));
+  return { texto: f.get("texto").trim(), barrio: f.get("barrio") ?? "", portal: f.get("portal") ?? "", precioMax: leerNumero("precioMax"),
+           kmMax: leerNumero("kmMax"), dormMin: leerNumero("dormMin"), banosMin: leerNumero("banosMin"), extras: f.getAll("extras"),
            soloPublicadas: f.has("soloPublicadas"), orden: f.get("orden") };
 }
 
-// Pone los filtros en el panel y se queda con lo que el panel acepto (un barrio que ya no esta queda en "Todos")
+// Pone los filtros en el panel. El barrio se busca sin tildes: la lista lo escribe como lo trajo la primera Casa,
+// y un barrio que ya no esta queda en "Todos".
 function alFormulario(f) {
   const e = $("filtros").elements;
-  for (const k of ["texto", "barrio", "portal", "precioMax", "kmMax", "dormMin", "banosMin", "orden"]) e[k].value = f[k] ?? "";
+  for (const k of ["texto", "portal", "precioMax", "kmMax", "dormMin", "banosMin", "orden"]) e[k].value = f[k] ?? "";
+  e.barrio.value = [...e.barrio.options].find(o => o.value && comparable(o.value) === comparable(f.barrio))?.value ?? "";
   for (const x of e.extras) x.checked = f.extras.includes(x.value);
   e.soloPublicadas.checked = f.soloPublicadas;
   if (!e.orden.value) e.orden.value = FILTROS.orden;
-  filtros = desdeFormulario();
 }
 
 function cambiarFiltros() {
   filtros = desdeFormulario();
-  localStorage.setItem(GUARDADOS, JSON.stringify(filtros));
+  try { localStorage.setItem(GUARDADOS, JSON.stringify(filtros)); } catch {}  // sin lugar para guardar, igual filtra
   dibujar();
 }
 
@@ -136,6 +137,7 @@ async function mostrar(abierta) {
     $("filtros").elements.barrio.innerHTML = `<option value="">Todos</option>`
       + [...barrios.values()].sort((a, b) => a.localeCompare(b, "es")).map(b => `<option>${esc(b)}</option>`).join("");
     alFormulario(filtros);
+    filtros = desdeFormulario();
     pantalla({ meta: resumen(datos.ultima) });
     dibujar();
   } catch (e) {

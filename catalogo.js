@@ -73,7 +73,7 @@ async function leerMarcas(clave, pedir) {
 export async function leer(clave, pedir = fetch) {
   const [catalogo, ultima, { marcas }] = await Promise.all(
     [archivo(clave, "catalogo.json", pedir), archivo(clave, "ultima.json", pedir), leerMarcas(clave, pedir)]);
-  return { casas: catalogo.casas.sort((a, b) => b.puntos - a.puntos), ultima, marcas };
+  return { casas: catalogo.casas, ultima, marcas };
 }
 
 const links = casa => [casa.link, ...(casa.tambien || "").split(" ").filter(Boolean)];
@@ -120,14 +120,15 @@ export const FILTROS = { texto: "", barrio: "", portal: "", precioMax: null, kmM
 
 // sin tildes ni mayusculas: "Union" de un Portal es "Unión" de otro
 export const comparable = s => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const sinDato = (n, f) => n == null || n === "" ? Infinity : f(Number(n));
+// un dato que falta vale lo que se le pase: Infinity lo deja fuera de un tope y al final de un orden creciente
+const valor = (n, falta) => n == null || n === "" ? falta : Number(n);
 
 function cumple(c, f) {
   return (!f.texto || comparable(`${c.barrio} ${c.titulo}`).includes(comparable(f.texto)))
     && (!f.barrio || comparable(c.barrio) === comparable(f.barrio))
     && (!f.portal || links(c).some(l => portalDe(l) === f.portal))
     && (f.precioMax == null || c.precio <= f.precioMax)
-    && (f.kmMax == null || sinDato(c.km, n => n) <= f.kmMax)
+    && (f.kmMax == null || valor(c.km, Infinity) <= f.kmMax)
     && (f.dormMin == null || Number(c.dorm) >= f.dormMin)
     && (f.banosMin == null || Number(c.banos) >= f.banosMin)
     && f.extras.every(x => c[x] === true)
@@ -136,11 +137,11 @@ function cumple(c, f) {
 
 // Lo que no se sabe (distancia, metros) va al final
 const ORDENES = {
-  puntaje: (a, b) => b.puntos - a.puntos || sinDato(a.km, n => n) - sinDato(b.km, n => n) || a.precio - b.precio,
+  puntaje: (a, b) => b.puntos - a.puntos || valor(a.km, Infinity) - valor(b.km, Infinity) || a.precio - b.precio,
   precio: (a, b) => a.precio - b.precio,
   "-precio": (a, b) => b.precio - a.precio,
-  km: (a, b) => sinDato(a.km, n => n) - sinDato(b.km, n => n),
-  "-m2": (a, b) => sinDato(a.m2, n => -n) - sinDato(b.m2, n => -n),
+  km: (a, b) => valor(a.km, Infinity) - valor(b.km, Infinity),
+  "-m2": (a, b) => valor(b.m2, -Infinity) - valor(a.m2, -Infinity),
   recientes: (a, b) => (b.desde || "").localeCompare(a.desde || ""),
 };
 
@@ -149,6 +150,7 @@ const ORDENES = {
 export function vistas(casas, marcas, ultimaFecha, filtros = FILTROS) {
   const v = { "sin-revisar": [], favoritas: [], nuevas: [], descartadas: [] };
   const orden = ORDENES[filtros.orden] || ORDENES.puntaje;
+  // dos datos que faltan dan Infinity - Infinity = NaN: cuentan como iguales
   for (const c of casas.filter(c => cumple(c, filtros)).sort((a, b) => orden(a, b) || 0)) {
     const m = marcaDe(c, marcas);
     v[m === "favorita" ? "favoritas" : m === "descartada" ? "descartadas" : "sin-revisar"].push(c);
