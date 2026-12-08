@@ -186,6 +186,24 @@ test("cada filtro deja solo las Casas que lo cumplen, y la cantidad de cada vist
   assert.deepEqual(links({ portal: "Gallito" }), { "sin-revisar": ["b", "c"], favoritas: [], nuevas: ["c"], descartadas: [] });
 });
 
+test("el enlace de Telegram pone esa Casa primera en su vista, aunque los filtros la escondan", () => {
+  const casas = [casaConDatos("t://a"), casaConDatos("t://cara", { precio: 300000, tambien: "t://cara-en-gallito" }), casaConDatos("t://fav")];
+  const marcas = { "t://fav": "favorita" };
+  const filtros = { ...FILTROS, precioMax: 250000 };
+  const links = v => Object.fromEntries(["sin-revisar", "favoritas"].map(k => [k, v[k].map(c => c.link)]));
+  let v = vistas(casas, marcas, "2026-12-08", filtros, "t://cara");
+  assert.equal(v.primera, "sin-revisar");
+  assert.deepEqual(links(v), { "sin-revisar": ["t://cara", "t://a"], favoritas: ["t://fav"] });
+  v = vistas(casas, marcas, "2026-12-08", filtros, "t://cara-en-gallito");  // tambien por el link de otro Portal de esa Casa
+  assert.equal(v["sin-revisar"][0].link, "t://cara");
+  v = vistas(casas, marcas, "2026-12-08", filtros, "t://fav");
+  assert.equal(v.primera, "favoritas");
+  assert.deepEqual(links(v), { "sin-revisar": ["t://a"], favoritas: ["t://fav"] });
+  v = vistas(casas, marcas, "2026-12-08", filtros, "t://ya-no-esta");  // una Casa que salio del Catalogo: todo como siempre
+  assert.equal(v.primera, undefined);
+  assert.deepEqual(links(v), { "sin-revisar": ["t://a"], favoritas: ["t://fav"] });
+});
+
 test("se ordena por Puntaje, precio, distancia, tamaño o más recientes", () => {
   const casas = [
     casaConDatos("a", { puntos: 5, precio: 250000, km: 3, m2: "90", desde: "2026-12-01" }),
