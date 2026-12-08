@@ -1,4 +1,3 @@
-// Pruebas de la parte del Catalogo que no dibuja: node --test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -9,24 +8,30 @@ import { abrir, leer } from "./catalogo.js";
 
 const CONTRASENA = "una frase bastante larga";
 
-// Corre el comando que crea usuarios, contestandole por la entrada estandar
+function archivoVacio() {
+  const archivo = join(mkdtempSync(join(tmpdir(), "catalogo-")), "usuarios.json");
+  writeFileSync(archivo, "{}");
+  return archivo;
+}
+
 function crearUsuario(archivo, ...respuestas) {
   return execFileSync(process.execPath, [new URL("crear-usuario.mjs", import.meta.url).pathname, archivo],
     { input: respuestas.join("\n") + "\n", encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
 }
 
 test("un usuario creado por el comando entra y recupera la clave", async () => {
-  const archivo = join(mkdtempSync(join(tmpdir(), "catalogo-")), "usuarios.json");
-  writeFileSync(archivo, "{}");
+  const archivo = archivoVacio();
   crearUsuario(archivo, "Ana", CONTRASENA, "clave-de-prueba");
   const usuarios = JSON.parse(readFileSync(archivo, "utf8"));
   assert.ok(!JSON.stringify(usuarios).includes("clave-de-prueba"), "la clave no queda a la vista");
-  assert.equal(await abrir(usuarios, "ana", CONTRASENA), "clave-de-prueba");
+  const clave = await abrir(usuarios, "ana", CONTRASENA);
+  assert.equal(clave, "clave-de-prueba");
+  const { pedir } = github({ "catalogo.json": { casas: [] }, "ultima.json": { fecha: "2026-12-08" } }, 200, clave);
+  assert.deepEqual(await leer(clave, pedir), { casas: [], ultima: { fecha: "2026-12-08" } });
 });
 
 test("una contraseña equivocada o un usuario que no existe no entran", async () => {
-  const archivo = join(mkdtempSync(join(tmpdir(), "catalogo-")), "usuarios.json");
-  writeFileSync(archivo, "{}");
+  const archivo = archivoVacio();
   crearUsuario(archivo, "ana", CONTRASENA, "clave-de-prueba");
   const usuarios = JSON.parse(readFileSync(archivo, "utf8"));
   await assert.rejects(abrir(usuarios, "ana", CONTRASENA + "!"), { message: "usuario o contraseña incorrectos" });
@@ -35,17 +40,17 @@ test("una contraseña equivocada o un usuario que no existe no entran", async ()
 });
 
 test("el comando rechaza una contraseña de menos de 16 caracteres y no toca el archivo", () => {
-  const archivo = join(mkdtempSync(join(tmpdir(), "catalogo-")), "usuarios.json");
-  writeFileSync(archivo, "{}");
+  const archivo = archivoVacio();
   assert.throws(() => crearUsuario(archivo, "ana", "quince-letras-x", "clave-de-prueba"), /al menos 16 caracteres/);
   assert.equal(readFileSync(archivo, "utf8"), "{}");
 });
 
 // GitHub simulado: responde la API de contenidos con estos archivos, o con el estado dado
-function github(archivos, estado = 200) {
+function github(archivos, estado = 200, valida = null) {
   const pedidos = [];
   const pedir = async (url, opciones) => {
     pedidos.push({ url, clave: opciones.headers.Authorization, formato: opciones.headers.Accept });
+    if (valida && opciones.headers.Authorization !== `Bearer ${valida}`) estado = 401;
     const archivo = archivos[url.split("/contents/")[1]];
     return new Response(estado === 200 ? JSON.stringify(archivo) : '{"message":"Bad credentials"}', { status: estado });
   };
@@ -69,4 +74,10 @@ test("con la clave se leen el Catálogo y la última búsqueda del repositorio p
 test("si GitHub rechaza la clave, el acceso venció", async () => {
   const { pedir } = github({}, 401);
   await assert.rejects(leer("clave-vencida", pedir), { name: "AccesoVencido" });
+});
+
+test("la contraseña se guarda tal cual, con los espacios que tenga", async () => {
+  const archivo = archivoVacio();
+  crearUsuario(archivo, "ana", ` ${CONTRASENA} `, "clave-de-prueba");
+  assert.equal(await abrir(JSON.parse(readFileSync(archivo, "utf8")), "ana", ` ${CONTRASENA} `), "clave-de-prueba");
 });

@@ -17,7 +17,6 @@ async function llave(contrasena, sal, iteraciones) {
 
 export const nombre = usuario => usuario.trim().toLowerCase();
 
-// Lo que el archivo de usuarios guarda de un usuario
 export async function cifrar(clave, contrasena) {
   if (contrasena.length < CONTRASENA_MIN) throw new Error(`la contraseña tiene que tener al menos ${CONTRASENA_MIN} caracteres`);
   const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -58,7 +57,6 @@ async function archivo(clave, ruta, pedir) {
   return r.json();
 }
 
-// El Catalogo (las Casas, de mayor a menor Puntaje) y la ultima busqueda
 export async function leer(clave, pedir = fetch) {
   const [catalogo, ultima] = await Promise.all([archivo(clave, "catalogo.json", pedir), archivo(clave, "ultima.json", pedir)]);
   return { casas: catalogo.casas.sort((a, b) => b.puntos - a.puntos), ultima };

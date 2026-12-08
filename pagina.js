@@ -28,37 +28,40 @@ function tarjeta(c) {
   return `<article class="casa">
     <div class="foto">${web(c.foto) && `<img src="${web(c.foto)}" alt="" loading="lazy" decoding="async">`}</div>
     <div class="cuerpo">
-      <div class="fila"><span class="precio">US$ ${numero(c.precio)}</span><span class="puntaje" title="Puntaje">${esc(c.puntos)} pts</span></div>
+      <div class="fila"><span class="precio">US$ ${numero(c.precio)}</span><span class="puntaje">Puntaje ${esc(c.puntos)}</span></div>
       <div class="barrio">${esc(c.barrio) || "Sin barrio"}</div>
       <div class="datos">${esc(datos)}</div>
       ${lugar ? `<div class="datos" title="Estado y distancia al Punto de referencia">${esc(lugar)}</div>` : ""}
       <div class="titulo">${esc(c.titulo)}</div>
-      <a class="ir" href="${web(c.link)}" target="_blank" rel="noopener">Ver en ${portalDe(c.link)}</a>
+      ${web(c.link) ? `<a class="ir" href="${web(c.link)}" target="_blank" rel="noopener">Ver en ${portalDe(c.link)}</a>` : ""}
       ${otras.length ? `<div class="tambien">También en: ${otras.map(l => `<a href="${web(l)}" target="_blank" rel="noopener">${portalDe(l)}</a>`).join(", ")}</div>` : ""}
     </div>
   </article>`;
 }
 
 function resumen(casas, ultima) {
-  const cuando = ultima.hora
-    ? new Date(ultima.hora * 1000).toLocaleString("es-UY", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    : ultima.fecha;
-  const caidas = (ultima.caidas || []).map(p => PORTALES[p] || p);
-  return `${casas.length} Casas · última búsqueda ${esc(cuando)}`
-    + (caidas.length ? ` · <span class="alerta">no respondió ${esc(caidas.join(", "))}</span>` : "");
+  const cuando = new Date(ultima.hora * 1000).toLocaleString("es-UY", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const caidas = ultima.caidas || [], cortadas = (ultima.cortadas || []).filter(p => !caidas.includes(p));
+  const alerta = (texto, portales) => portales.length ? ` · <span class="alerta">${texto} ${esc(portales.map(p => PORTALES[p] || p).join(", "))}</span>` : "";
+  return `${casas.length} Casas · última búsqueda ${esc(cuando)}` + alerta("no respondió", caidas) + alerta("quedó incompleto", cortadas);
 }
 
+let vuelta = 0;  // cerrar la sesion mientras el Catalogo carga no la tiene que volver a abrir
+
 async function mostrar(clave) {
+  const esta = ++vuelta;
   pantalla({ estado: "Cargando el Catálogo…" });
   try {
     const { casas, ultima } = await leer(clave);
+    if (esta !== vuelta) return;
     localStorage.setItem(SESION, clave);
     pantalla({ lista: casas.map(tarjeta).join(""), meta: resumen(casas, ultima) });
   } catch (e) {
+    if (esta !== vuelta) return;
     if (e instanceof AccesoVencido) {
       localStorage.removeItem(SESION);
       pantalla({ ingreso: true });
-      $("aviso").textContent = e.message;
+      $("mensaje").textContent = e.message;
     } else {
       pantalla({ estado: `No se pudo leer el Catálogo (${e.message}). Probá recargar la página.` });
     }
@@ -71,19 +74,22 @@ document.addEventListener("error", e => { if (e.target.tagName === "IMG") e.targ
 $("ingreso").addEventListener("submit", async e => {
   e.preventDefault();
   $("entrar").disabled = true;
-  $("aviso").textContent = "";
+  $("mensaje").textContent = "";
   try {
-    const usuarios = await (await fetch("usuarios.json", { cache: "no-cache" })).json();
+    const r = await fetch("usuarios.json", { cache: "no-cache" });
+    if (!r.ok) throw new Error("No se pudo leer la lista de usuarios. Probá de nuevo en un rato.");
+    const usuarios = await r.json();
     await mostrar(await abrir(usuarios, $("usuario").value, $("contrasena").value));
     $("contrasena").value = "";
   } catch (error) {
-    $("aviso").textContent = error.message;
+    $("mensaje").textContent = error.message;
   } finally {
     $("entrar").disabled = false;
   }
 });
 
 $("salir").addEventListener("click", () => {
+  vuelta++;
   localStorage.removeItem(SESION);
   pantalla({ ingreso: true });
 });

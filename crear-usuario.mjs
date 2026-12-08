@@ -17,7 +17,7 @@ async function preguntar(pregunta, secreto = false) {
   const { value = "" } = await lineas.next();
   callado = false;
   if (secreto && process.stdin.isTTY) process.stdout.write("\n");
-  return value.trim();
+  return value;  // sin recortar: la pagina descifra con la contrasena tal cual se escribe
 }
 
 const usuario = nombre(await preguntar("Usuario: "));
@@ -26,7 +26,7 @@ if (!usuario || contrasena.length < CONTRASENA_MIN) {
   console.error(usuario ? `La contraseña tiene que tener al menos ${CONTRASENA_MIN} caracteres.` : "Falta el usuario.");
   process.exit(1);
 }
-const clave = await preguntar("Clave del repositorio: ", true);
+const clave = (await preguntar("Clave del repositorio: ", true)).trim();
 if (!clave) {
   console.error("Falta la clave.");
   process.exit(1);
