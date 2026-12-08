@@ -109,10 +109,47 @@ export async function marcar(clave, casa, marca, pedir = fetch) {
   throw new Error("Varias personas estaban marcando a la vez.");
 }
 
-// Las vistas del Catalogo. Nueva: aparecio en la ultima busqueda. Las Descartadas salen de todas menos la suya.
-export function vistas(casas, marcas, ultimaFecha) {
+export const PORTALES = { infocasas: "InfoCasas", gallito: "Gallito", century21: "Century 21", veocasas: "Veocasas", casasymas: "Casas y Más" };
+export const portalDe = link => {
+  try { return PORTALES[new URL(link).hostname.replace(/^www\./, "").split(".")[0]] || "otro Portal"; } catch { return "otro Portal"; }
+};
+
+// Filtros sin poner. Los numeros vacios son null; extras: patio, barbacoa, jardin, luminoso.
+export const FILTROS = { texto: "", barrio: "", portal: "", precioMax: null, kmMax: null, dormMin: null, banosMin: null,
+                         extras: [], soloPublicadas: false, orden: "puntaje" };
+
+// sin tildes ni mayusculas: "Union" de un Portal es "Unión" de otro
+export const comparable = s => String(s ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const sinDato = (n, f) => n == null || n === "" ? Infinity : f(Number(n));
+
+function cumple(c, f) {
+  return (!f.texto || comparable(`${c.barrio} ${c.titulo}`).includes(comparable(f.texto)))
+    && (!f.barrio || comparable(c.barrio) === comparable(f.barrio))
+    && (!f.portal || links(c).some(l => portalDe(l) === f.portal))
+    && (f.precioMax == null || c.precio <= f.precioMax)
+    && (f.kmMax == null || sinDato(c.km, n => n) <= f.kmMax)
+    && (f.dormMin == null || Number(c.dorm) >= f.dormMin)
+    && (f.banosMin == null || Number(c.banos) >= f.banosMin)
+    && f.extras.every(x => c[x] === true)
+    && (!f.soloPublicadas || c.disponible !== false);
+}
+
+// Lo que no se sabe (distancia, metros) va al final
+const ORDENES = {
+  puntaje: (a, b) => b.puntos - a.puntos || sinDato(a.km, n => n) - sinDato(b.km, n => n) || a.precio - b.precio,
+  precio: (a, b) => a.precio - b.precio,
+  "-precio": (a, b) => b.precio - a.precio,
+  km: (a, b) => sinDato(a.km, n => n) - sinDato(b.km, n => n),
+  "-m2": (a, b) => sinDato(a.m2, n => -n) - sinDato(b.m2, n => -n),
+  recientes: (a, b) => (b.desde || "").localeCompare(a.desde || ""),
+};
+
+// Las vistas del Catalogo, con los filtros y el orden puestos. Nueva: aparecio en la ultima busqueda.
+// Las Descartadas salen de todas menos la suya.
+export function vistas(casas, marcas, ultimaFecha, filtros = FILTROS) {
   const v = { "sin-revisar": [], favoritas: [], nuevas: [], descartadas: [] };
-  for (const c of casas) {
+  const orden = ORDENES[filtros.orden] || ORDENES.puntaje;
+  for (const c of casas.filter(c => cumple(c, filtros)).sort((a, b) => orden(a, b) || 0)) {
     const m = marcaDe(c, marcas);
     v[m === "favorita" ? "favoritas" : m === "descartada" ? "descartadas" : "sin-revisar"].push(c);
     if (m !== "descartada" && c.desde === ultimaFecha) v.nuevas.push(c);

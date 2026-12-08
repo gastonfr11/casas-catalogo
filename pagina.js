@@ -1,19 +1,17 @@
-// Lo que se dibuja: ingreso, sesion guardada, las vistas y una tarjeta por Casa con sus botones para marcarla.
-// Los datos, las marcas y las vistas los resuelve catalogo.js.
-import { abrir, leer, marcar, aplicar, marcaDe, vistas, AccesoVencido } from "./catalogo.js";
+// Lo que se dibuja: ingreso, sesion guardada, las vistas, el panel de filtros y una tarjeta por Casa con sus botones
+// para marcarla. Los datos, las marcas, los filtros y las vistas los resuelve catalogo.js.
+import { abrir, leer, marcar, aplicar, marcaDe, vistas, AccesoVencido, PORTALES, portalDe, FILTROS, comparable } from "./catalogo.js";
 
-const SESION = "casas-clave";
+const SESION = "casas-clave", GUARDADOS = "casas-filtros";
 const $ = id => document.getElementById(id);
-const PORTALES = { infocasas: "InfoCasas", gallito: "Gallito", century21: "Century 21", veocasas: "Veocasas", casasymas: "Casas y Más" };
 
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 // solo direcciones web: un dato que venga de un Portal no puede ejecutar nada en esta pagina, que guarda la clave
 const web = u => /^https:\/\//.test(u || "") ? esc(u) : "";
-const portalDe = link => { try { return PORTALES[new URL(link).hostname.replace(/^www\./, "").split(".")[0]] || "otro Portal"; } catch { return "otro Portal"; } };
 const numero = n => Number(n).toLocaleString("es-UY");
 const VISTAS = [["sin-revisar", "Sin revisar"], ["favoritas", "Favoritas"], ["nuevas", "Nuevas"], ["descartadas", "Descartadas"]];
 
-let datos = null, clave = null, actual = "sin-revisar";
+let datos = null, clave = null, actual = "sin-revisar", filtros = guardados();
 const guardando = new Set();  // links de las Casas cuya marca se esta guardando
 
 function pantalla({ ingreso = false, estado = "", meta = "" }) {
@@ -21,18 +19,54 @@ function pantalla({ ingreso = false, estado = "", meta = "" }) {
   $("salir").hidden = ingreso;
   $("estado").hidden = !estado;
   $("estado").textContent = estado;
-  $("vistas").hidden = true;
+  $("barra").hidden = true;
   $("lista").innerHTML = "";
   $("meta").innerHTML = meta;
 }
 
 function dibujar() {
-  const v = vistas(datos.casas, datos.marcas, datos.ultima.fecha);
-  $("vistas").hidden = false;
+  const v = vistas(datos.casas, datos.marcas, datos.ultima.fecha, filtros);
+  const puestos = Object.keys(FILTROS).filter(k => k !== "orden" && JSON.stringify(filtros[k]) !== JSON.stringify(FILTROS[k])).length;
+  $("barra").hidden = false;
   $("vistas").innerHTML = VISTAS.map(([id, nombre]) =>
     `<button data-vista="${id}" aria-pressed="${id === actual}">${nombre} <span>${v[id].length}</span></button>`).join("");
+  $("abrir-filtros").textContent = puestos ? `Filtros · ${puestos}` : "Filtros";
   $("lista").innerHTML = v[actual].map(c => tarjeta(c, marcaDe(c, datos.marcas))).join("")
-    || `<p class="vacia">No hay Casas en esta vista.</p>`;
+    || `<p class="vacia">${puestos ? "No hay Casas con estos filtros." : "No hay Casas en esta vista."}</p>`;
+}
+
+// Los filtros quedan guardados en el dispositivo
+function guardados() {
+  try {
+    const f = { ...FILTROS, ...JSON.parse(localStorage.getItem(GUARDADOS)) };
+    return Array.isArray(f.extras) ? f : { ...FILTROS };
+  } catch {
+    return { ...FILTROS };
+  }
+}
+
+function desdeFormulario() {
+  const f = new FormData($("filtros"));
+  const numero = k => f.get(k) === "" ? null : Number(f.get(k));
+  return { texto: f.get("texto").trim(), barrio: f.get("barrio"), portal: f.get("portal"), precioMax: numero("precioMax"),
+           kmMax: numero("kmMax"), dormMin: numero("dormMin"), banosMin: numero("banosMin"), extras: f.getAll("extras"),
+           soloPublicadas: f.has("soloPublicadas"), orden: f.get("orden") };
+}
+
+// Pone los filtros en el panel y se queda con lo que el panel acepto (un barrio que ya no esta queda en "Todos")
+function alFormulario(f) {
+  const e = $("filtros").elements;
+  for (const k of ["texto", "barrio", "portal", "precioMax", "kmMax", "dormMin", "banosMin", "orden"]) e[k].value = f[k] ?? "";
+  for (const x of e.extras) x.checked = f.extras.includes(x.value);
+  e.soloPublicadas.checked = f.soloPublicadas;
+  if (!e.orden.value) e.orden.value = FILTROS.orden;
+  filtros = desdeFormulario();
+}
+
+function cambiarFiltros() {
+  filtros = desdeFormulario();
+  localStorage.setItem(GUARDADOS, JSON.stringify(filtros));
+  dibujar();
 }
 
 function tarjeta(c, marca) {
@@ -97,6 +131,11 @@ async function mostrar(abierta) {
     clave = abierta;
     localStorage.setItem(SESION, clave);
     actual = "sin-revisar";
+    const barrios = new Map();
+    for (const c of datos.casas) if (c.barrio && !barrios.has(comparable(c.barrio))) barrios.set(comparable(c.barrio), c.barrio);
+    $("filtros").elements.barrio.innerHTML = `<option value="">Todos</option>`
+      + [...barrios.values()].sort((a, b) => a.localeCompare(b, "es")).map(b => `<option>${esc(b)}</option>`).join("");
+    alFormulario(filtros);
     pantalla({ meta: resumen(datos.ultima) });
     dibujar();
   } catch (e) {
@@ -130,6 +169,19 @@ $("ingreso").addEventListener("submit", async e => {
 });
 
 $("salir").addEventListener("click", salir);
+
+$("filtros").elements.portal.innerHTML = `<option value="">Todos</option>`
+  + Object.values(PORTALES).map(p => `<option>${p}</option>`).join("");
+$("filtros").addEventListener("input", cambiarFiltros);
+$("filtros").addEventListener("submit", e => e.preventDefault());
+$("limpiar").addEventListener("click", () => {
+  alFormulario({ ...FILTROS, orden: filtros.orden });
+  cambiarFiltros();
+});
+$("abrir-filtros").addEventListener("click", () => {
+  $("filtros").hidden = !$("filtros").hidden;
+  $("abrir-filtros").setAttribute("aria-expanded", !$("filtros").hidden);
+});
 
 $("vistas").addEventListener("click", e => {
   const boton = e.target.closest("[data-vista]");

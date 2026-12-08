@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abrir, leer, marcar, vistas } from "./catalogo.js";
+import { abrir, leer, marcar, vistas, FILTROS } from "./catalogo.js";
 
 const CONTRASENA = "una frase bastante larga";
 
@@ -148,4 +148,47 @@ test("si otra persona marcó mientras tanto, se vuelve a leer, se aplica de nuev
 test("si GitHub no guarda la marca, marcar falla para que el botón vuelva a como estaba", async () => {
   const { pedir } = github({ "marcas.json": {} }, 500);
   await assert.rejects(marcar("clave", casa("t://mia"), "favorita", pedir), /GitHub respondió 500/);
+});
+
+// Filtros y orden: se aplican antes de repartir en vistas, asi la cantidad de cada vista refleja los filtros puestos
+const lugar = (link, otros) => casa(link, { fuente: "InfoCasas", barrio: "Prado", precio: 200000, dorm: 3, banos: 2, km: 2,
+  m2: 120, titulo: "Casa", patio: false, barbacoa: false, jardin: false, luminoso: false, ...otros });
+
+test("cada filtro deja solo las Casas que lo cumplen, y la cantidad de cada vista los refleja", () => {
+  const casas = [
+    lugar("https://www.infocasas.com.uy/a", { barrio: "Unión", titulo: "Casa con fondo", patio: true }),
+    lugar("https://www.gallito.com.uy/b", { precio: 300000, dorm: 4, banos: 3, km: 6, barbacoa: true }),
+    lugar("https://www.veocasas.com/c", { barrio: "Union", km: null, tambien: "https://www.gallito.com.uy/c2", desde: "2026-12-08" }),
+    lugar("https://www.infocasas.com.uy/d", { disponible: false }),
+  ];
+  const marcas = { "https://www.infocasas.com.uy/d": "favorita" };
+  const links = filtros => Object.fromEntries(Object.entries(vistas(casas, marcas, "2026-12-08", { ...FILTROS, ...filtros }))
+    .map(([v, cs]) => [v, cs.map(c => c.link.split("/").pop())]));
+  assert.deepEqual(links({}), { "sin-revisar": ["a", "b", "c"], favoritas: ["d"], nuevas: ["c"], descartadas: [] });
+  assert.deepEqual(links({ texto: "FONDO" })["sin-revisar"], ["a"]);
+  assert.deepEqual(links({ texto: "union" })["sin-revisar"], ["a", "c"]);  // sin tildes ni mayusculas
+  assert.deepEqual(links({ barrio: "Unión" })["sin-revisar"], ["a", "c"]);  // "Union" de otro Portal es el mismo barrio
+  assert.deepEqual(links({ precioMax: 250000 })["sin-revisar"], ["a", "c"]);
+  assert.deepEqual(links({ kmMax: 5 })["sin-revisar"], ["a"]);  // sin distancia conocida no pasa un tope de distancia
+  assert.deepEqual(links({ dormMin: 4 })["sin-revisar"], ["b"]);
+  assert.deepEqual(links({ banosMin: 3 })["sin-revisar"], ["b"]);
+  assert.deepEqual(links({ portal: "Gallito" })["sin-revisar"], ["b", "c"]);  // c tambien esta publicada en Gallito
+  assert.deepEqual(links({ extras: ["patio"] })["sin-revisar"], ["a"]);
+  assert.deepEqual(links({ soloPublicadas: true }).favoritas, []);
+  assert.deepEqual(links({ portal: "Gallito" }), { "sin-revisar": ["b", "c"], favoritas: [], nuevas: ["c"], descartadas: [] });
+});
+
+test("se ordena por Puntaje, precio, distancia, tamaño o más recientes", () => {
+  const casas = [
+    lugar("a", { puntos: 5, precio: 250000, km: 3, m2: "90", desde: "2026-12-01" }),
+    lugar("b", { puntos: 9, precio: 280000, km: null, m2: null, desde: "2026-12-08" }),
+    lugar("c", { puntos: 5, precio: 150000, km: 1, m2: 200, desde: "2026-11-20" }),
+  ];
+  const orden = o => vistas(casas, {}, "", { ...FILTROS, orden: o })["sin-revisar"].map(c => c.link);
+  assert.deepEqual(orden("puntaje"), ["b", "c", "a"]);  // a igual Puntaje, la mas cerca primero
+  assert.deepEqual(orden("precio"), ["c", "a", "b"]);
+  assert.deepEqual(orden("-precio"), ["b", "a", "c"]);
+  assert.deepEqual(orden("km"), ["c", "a", "b"]);  // sin distancia conocida, al final
+  assert.deepEqual(orden("-m2"), ["c", "a", "b"]);
+  assert.deepEqual(orden("recientes"), ["b", "a", "c"]);
 });

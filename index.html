@@ -28,11 +28,11 @@
   main { padding: 16px; max-width: 1200px; margin: 0 auto; }
   [hidden] { display: none !important; }
 
-  form { max-width: 340px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 12px; }
-  form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
-  form input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
-  form button { padding: 11px; border: 0; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 600; }
-  form button:disabled { opacity: .6; cursor: wait; }
+  #ingreso { max-width: 340px; margin: 12vh auto 0; display: flex; flex-direction: column; gap: 12px; }
+  #ingreso label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
+  #ingreso input { font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
+  #ingreso button { padding: 11px; border: 0; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 600; }
+  #ingreso button:disabled { opacity: .6; cursor: wait; }
   .mensaje { min-height: 1.4em; margin: 0; color: var(--alerta); font-size: 14px; }
   .estado { text-align: center; color: var(--muted); padding: 60px 0; }
 
@@ -55,7 +55,20 @@
   .ir:focus-visible { outline: none; }
   .tambien { position: relative; z-index: 1; font-size: 14px; color: var(--muted); }
   .tambien a { color: var(--accent); }
-  .vistas { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; overflow-x: auto; padding: 8px 0 12px; background: var(--bg); }
+  .barra { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 12px; background: var(--bg); }
+  .vistas { display: flex; gap: 8px; flex-wrap: wrap; }
+  .abrir-filtros { margin-left: auto; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+  .abrir-filtros[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+  /* el panel queda pegado arriba con la lista corriendo abajo; en un celular no pasa de media pantalla y medio */
+  .filtros { flex-basis: 100%; max-height: 65vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+             gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .filtros label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  .filtros input, .filtros select { font: inherit; font-size: 16px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
+  .filtros .ancho { grid-column: 1 / -1; }
+  .filtros fieldset { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; border: 0; }
+  .filtros legend { padding: 0 0 4px; font-size: 13px; color: var(--muted); }
+  .filtros label.marca { flex-direction: row; align-items: center; gap: 6px; font-size: 15px; color: var(--ink); }
+  .limpiar { justify-self: start; border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 4px 0; font-size: 14px; }
   .vistas button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; white-space: nowrap; }
   .vistas button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
   .vistas span { opacity: .75; font-variant-numeric: tabular-nums; }
@@ -68,7 +81,8 @@
   .marcar button:disabled { opacity: .6; cursor: wait; }
   .aviso { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; }
   @media (max-width: 640px) { .lista { grid-template-columns: 1fr; } .meta { order: 3; flex-basis: 100%; }
-                              .vistas { display: grid; grid-template-columns: 1fr 1fr; } }
+                              .vistas { display: grid; grid-template-columns: 1fr 1fr; flex-basis: 100%; }
+                              .abrir-filtros { flex-basis: 100%; } }
 </style>
 <script type="module" src="pagina.js"></script>
 </head>
@@ -86,7 +100,32 @@
     <p class="mensaje" id="mensaje" role="alert"></p>
   </form>
   <p class="estado" id="estado" role="status" hidden></p>
-  <nav class="vistas" id="vistas" aria-label="Vistas" hidden></nav>
+  <div class="barra" id="barra" hidden>
+    <nav class="vistas" id="vistas" aria-label="Vistas"></nav>
+    <button class="abrir-filtros" id="abrir-filtros" aria-expanded="false" aria-controls="filtros">Filtros</button>
+    <form class="filtros" id="filtros" hidden>
+      <label class="ancho">Buscar <input type="search" name="texto" placeholder="Barrio o texto del título" enterkeyhint="search"></label>
+      <label>Barrio <select name="barrio"></select></label>
+      <label>Portal <select name="portal"></select></label>
+      <label>Precio máximo (US$) <input type="number" name="precioMax" min="0" step="5000" inputmode="numeric"></label>
+      <label>Distancia máxima (km) <input type="number" name="kmMax" min="0" step="0.5" inputmode="decimal"></label>
+      <label>Dormitorios <select name="dormMin"><option value="">Todos</option><option value="3">3 o más</option>
+        <option value="4">4 o más</option><option value="5">5 o más</option></select></label>
+      <label>Baños <select name="banosMin"><option value="">Todos</option><option value="2">2 o más</option>
+        <option value="3">3 o más</option></select></label>
+      <label>Ordenar por <select name="orden"><option value="puntaje">Puntaje</option><option value="precio">Más baratas</option>
+        <option value="-precio">Más caras</option><option value="km">Más cerca</option><option value="-m2">Más grandes</option>
+        <option value="recientes">Más recientes</option></select></label>
+      <fieldset class="ancho"><legend>Que tenga</legend>
+        <label class="marca"><input type="checkbox" name="extras" value="patio"> Patio</label>
+        <label class="marca"><input type="checkbox" name="extras" value="barbacoa"> Barbacoa</label>
+        <label class="marca"><input type="checkbox" name="extras" value="jardin"> Jardín</label>
+        <label class="marca"><input type="checkbox" name="extras" value="luminoso"> Luminoso</label>
+      </fieldset>
+      <label class="marca ancho"><input type="checkbox" name="soloPublicadas"> Ocultar las que dejaron de publicarse</label>
+      <button type="button" class="limpiar" id="limpiar">Limpiar filtros</button>
+    </form>
+  </div>
   <div class="lista" id="lista"></div>
   <p class="aviso" id="aviso" role="alert" hidden></p>
 </main>
