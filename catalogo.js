@@ -51,7 +51,7 @@ export class AccesoVencido extends Error {
 const cabeceras = (clave, formato) => ({
   Authorization: `Bearer ${clave}`, Accept: formato, "X-GitHub-Api-Version": "2022-11-28" });
 
-function revisar(r, ruta) {
+function comprobar(r, ruta) {
   // 401: la clave vencio o se borro; 404: la clave ya no alcanza a este repositorio
   if (r.status === 401 || r.status === 404) throw new AccesoVencido();
   if (!r.ok) throw new Error(`GitHub respondió ${r.status} al pedir ${ruta}.`);
@@ -59,13 +59,13 @@ function revisar(r, ruta) {
 }
 
 async function archivo(clave, ruta, pedir) {
-  return (await revisar(await pedir(REPO + ruta, { headers: cabeceras(clave, "application/vnd.github.raw+json") }), ruta)).json();
+  return (await comprobar(await pedir(REPO + ruta, { headers: cabeceras(clave, "application/vnd.github.raw+json") }), ruta)).json();
 }
 
 // marcas.json: {link de una Publicacion: "favorita" | "descartada"}. Lo escribe solo esta pagina; la busqueda lo lee.
 // Se lee con su sha, que GitHub pide para guardar encima. Sin cache: un sha viejo haria fallar el guardado.
 async function leerMarcas(clave, pedir) {
-  const r = revisar(await pedir(REPO + "marcas.json", { cache: "no-store", headers: cabeceras(clave, "application/vnd.github+json") }), "marcas.json");
+  const r = comprobar(await pedir(REPO + "marcas.json", { cache: "no-store", headers: cabeceras(clave, "application/vnd.github+json") }), "marcas.json");
   const { sha, content } = await r.json();
   return { sha, marcas: JSON.parse(new TextDecoder().decode(de64(content))) };
 }
@@ -102,7 +102,7 @@ export async function marcar(clave, casa, marca, pedir = fetch) {
       body: JSON.stringify({ message: `${marca === "favorita" ? "Favorita" : marca === "descartada" ? "Descartada" : "Sin revisar"}: ${casa.link}`,
                              content: a64(texto.encode(JSON.stringify(marcas, null, 1) + "\n")), sha }) });
     if (r.status !== 409) {
-      revisar(r, "marcas.json");
+      comprobar(r, "marcas.json");
       return marcas;
     }
   }

@@ -36,7 +36,7 @@ function dibujar() {
 }
 
 function tarjeta(c, marca) {
-  const datos = [c.dorm && `${c.dorm} dorm`, c.banos && `${c.banos} baños`, c.m2 && `${numero(c.m2)} m²`,
+  const medidas = [c.dorm && `${c.dorm} dorm`, c.banos && `${c.banos} baños`, c.m2 && `${numero(c.m2)} m²`,
                  Number(c.terreno) > 0 && `terreno ${numero(c.terreno)} m²`].filter(Boolean).join(" · ");
   const lugar = [c.estado, c.km != null && `a ${numero(c.km)} km`].filter(Boolean).join(" · ");
   const otras = (c.tambien || "").split(" ").filter(web);
@@ -47,7 +47,7 @@ function tarjeta(c, marca) {
       <div class="fila"><span class="precio">US$ ${numero(c.precio)}</span><span class="puntaje">Puntaje ${esc(c.puntos)}</span></div>
       ${c.disponible === false ? `<div class="no-publicada">Dejó de publicarse</div>` : ""}
       <div class="barrio">${esc(c.barrio) || "Sin barrio"}</div>
-      <div class="datos">${esc(datos)}</div>
+      <div class="datos">${esc(medidas)}</div>
       ${lugar ? `<div class="datos" title="Estado y distancia al Punto de referencia">${esc(lugar)}</div>` : ""}
       <div class="titulo">${esc(c.titulo)}</div>
       ${web(c.link) ? `<a class="ir" href="${web(c.link)}" target="_blank" rel="noopener">Ver en ${portalDe(c.link)}</a>` : ""}
@@ -75,6 +75,11 @@ function salir() {
   pantalla({ ingreso: true });
 }
 
+function vencido(error) {
+  salir();
+  $("mensaje").textContent = error.message;
+}
+
 let ocultar;
 function avisar(texto) {
   $("aviso").textContent = texto;
@@ -83,13 +88,13 @@ function avisar(texto) {
   ocultar = setTimeout(() => { $("aviso").hidden = true; }, 8000);
 }
 
-async function mostrar(nueva) {
+async function mostrar(abierta) {
   const esta = ++vuelta;
   pantalla({ estado: "Cargando el Catálogo…" });
   try {
-    datos = await leer(nueva);
+    datos = await leer(abierta);
     if (esta !== vuelta) return;
-    clave = nueva;
+    clave = abierta;
     localStorage.setItem(SESION, clave);
     actual = "sin-revisar";
     pantalla({ meta: resumen(datos.ultima) });
@@ -97,8 +102,7 @@ async function mostrar(nueva) {
   } catch (e) {
     if (esta !== vuelta) return;
     if (e instanceof AccesoVencido) {
-      salir();
-      $("mensaje").textContent = e.message;
+      vencido(e);
     } else {
       pantalla({ estado: `No se pudo leer el Catálogo (${e.message}). Probá recargar la página.` });
     }
@@ -148,11 +152,7 @@ $("lista").addEventListener("click", async e => {
     await marcar(clave, casa, nueva);
   } catch (error) {
     if (esta !== vuelta) return;
-    if (error instanceof AccesoVencido) {
-      salir();
-      $("mensaje").textContent = error.message;
-      return;
-    }
+    if (error instanceof AccesoVencido) return vencido(error);
     aplicar(datos.marcas, casa, antes);
     avisar(`No se pudo guardar la marca: ${error.message} Probá de nuevo.`);
   } finally {
