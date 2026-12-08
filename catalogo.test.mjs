@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { abrir, leer, marcar, vistas, FILTROS } from "./catalogo.js";
+import { abrir, leer, marcar, vistas, FILTROS, enMapa, encuadre } from "./catalogo.js";
 
 const CONTRASENA = "una frase bastante larga";
 
@@ -191,4 +191,21 @@ test("se ordena por Puntaje, precio, distancia, tamaño o más recientes", () =>
   assert.deepEqual(orden("km"), ["c", "a", "b"]);  // sin distancia conocida, al final
   assert.deepEqual(orden("-m2"), ["c", "a", "b"]);
   assert.deepEqual(orden("recientes"), ["b", "a", "c"]);
+});
+
+test("en el mapa van las Casas con ubicación, marcando cuáles tienen Ubicación aproximada", () => {
+  const casas = [casa("exacta", { lat: -34.91, lon: -56.13, aproximada: false }),
+                 casa("sin-ubicacion", { lat: null, lon: null }),
+                 casa("de-antes", {}),  // de antes de guardar la ubicacion
+                 casa("aproximada", { lat: -34.85, lon: -56.22, aproximada: true })];
+  assert.deepEqual(enMapa(casas).map(({ casa, lugar, aproximada }) => [casa.link, lugar, aproximada]),
+    [["exacta", [-34.91, -56.13], false], ["aproximada", [-34.85, -56.22], true]]);
+});
+
+test("el mapa encuadra las Casas cerca del Punto de referencia, sin las que un Portal ubicó lejos", () => {
+  const referencia = [-34.906, -56.199];  // inventado: la plaza Independencia
+  const pocitos = [-34.915, -56.15], carrasco = [-34.885, -56.06], nuevaHelvecia = [-34.30, -57.23];
+  assert.deepEqual(encuadre([pocitos, nuevaHelvecia, carrasco], referencia), [pocitos, carrasco, referencia]);
+  assert.deepEqual(encuadre([nuevaHelvecia], referencia), [nuevaHelvecia, referencia]);  // si todas quedan lejos, se ven igual
+  assert.deepEqual(encuadre([pocitos, nuevaHelvecia], null), [pocitos, nuevaHelvecia]);  // sin Punto de referencia, todas
 });

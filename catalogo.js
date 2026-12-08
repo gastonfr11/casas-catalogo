@@ -158,3 +158,15 @@ export function vistas(casas, marcas, ultimaFecha, filtros = FILTROS) {
   }
   return v;
 }
+
+// Lo que va al mapa: las Casas con ubicacion. Las de Ubicacion aproximada (el centro de su barrio) se marcan aparte.
+export const enMapa = casas => casas.filter(c => c.lat != null && c.lon != null)
+  .map(c => ({ casa: c, lugar: [c.lat, c.lon], aproximada: c.aproximada === true }));
+
+// Lo que el mapa encuadra al abrir: las Casas a unos 20 km del Punto de referencia, y el punto. Una Casa que un Portal
+// ubico en otro departamento se sigue viendo en el mapa, pero no aleja el encuadre de Montevideo.
+export function encuadre(lugares, referencia) {
+  if (!referencia) return lugares;
+  const cerca = lugares.filter(([lat, lon]) => Math.abs(lat - referencia[0]) < 0.2 && Math.abs(lon - referencia[1]) < 0.25);
+  return [...(cerca.length ? cerca : lugares), referencia];
+}

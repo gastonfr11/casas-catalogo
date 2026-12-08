@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<!-- La clave queda guardada en el dispositivo y los textos vienen de los Portales: ningun script que no sea de esta pagina -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<!-- La clave queda guardada en el dispositivo y los textos vienen de los Portales: ningun script que no sea de esta pagina,
+     salvo los dos archivos de Leaflet, nombrados uno por uno y fijados por su huella en pagina.js -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://unpkg.com/leaflet@1.9.4/dist/leaflet.js; style-src 'self' 'unsafe-inline' https://unpkg.com/leaflet@1.9.4/dist/leaflet.css; img-src https: data:; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
 <title>Catálogo</title>
 <style>
   :root {
@@ -82,7 +83,37 @@
   .aviso { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 32px); margin: 0; padding: 10px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); font-size: 14px; }
   @media (max-width: 640px) { .lista { grid-template-columns: 1fr; } .meta { order: 3; flex-basis: 100%; }
                               .vistas { display: grid; grid-template-columns: 1fr 1fr; flex-basis: 100%; }
-                              .abrir-filtros { flex-basis: 100%; } }
+                              .abrir-filtros, .cambiar-modo { flex: 1; } }
+
+  /* Mapa: en el celular se alterna con la lista; en pantalla ancha van lado a lado */
+  .cambiar-modo { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+  /* z-index 0: las capas de Leaflet quedan adentro y no tapan la barra pegada arriba */
+  /* .mapa adelante: el CSS de Leaflet llega despues y empataria */
+  .mapa.leaflet-container, .mapa { position: relative; z-index: 0; height: calc(100dvh - 265px); min-height: 320px; border: 1px solid var(--line); border-radius: 14px;
+          font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  .contenido[data-modo="lista"] .mapa, .contenido.sin-mapa .mapa { display: none; }
+  .contenido[data-modo="mapa"] .lista { display: none; }
+  .leyenda { padding: 6px 9px; border-radius: 10px; background: var(--card); color: var(--ink); font-size: 12px; line-height: 1.7; }
+  .leyenda i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 50%; vertical-align: -1px; }
+  .leyenda .exacta { background: var(--accent); }
+  .leyenda .aproximada { border: 2px dashed var(--accent); }
+  .leyenda .referencia { background: var(--alerta); }
+  .popup-casa .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: 14px; background: var(--card); color: var(--ink); }
+  .popup-casa .leaflet-popup-content { margin: 0; }
+  .popup-casa .leaflet-popup-tip { background: var(--card); }
+  .popup-casa .casa { border: 0; border-radius: 0; }
+  .popup-casa .casa:focus-within { outline: none; }
+  .popup-casa .foto { aspect-ratio: 16 / 9; }
+  .mapa .popup-casa a { color: var(--accent); }
+  /* por encima del enlace que cubre la tarjeta */
+  .mapa .popup-casa a.leaflet-popup-close-button { z-index: 2; color: var(--ink); background: var(--card); border-radius: 0 0 0 10px; }
+  @media (min-width: 1000px) {
+    .contenido { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+    .contenido[data-modo] .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+    .contenido[data-modo] .mapa { display: block; position: sticky; top: 64px; height: calc(100vh - 80px); }
+    .contenido.sin-mapa { display: block; }
+    .contenido.sin-mapa[data-modo] .mapa, .cambiar-modo { display: none; }
+  }
 </style>
 <script type="module" src="pagina.js"></script>
 </head>
@@ -103,6 +134,7 @@
   <div class="barra" id="barra" hidden>
     <nav class="vistas" id="vistas" aria-label="Vistas"></nav>
     <button class="abrir-filtros" id="abrir-filtros" aria-expanded="false" aria-controls="filtros">Filtros</button>
+    <button class="cambiar-modo" id="cambiar-modo">Ver mapa</button>
     <form class="filtros" id="filtros" hidden>
       <label class="ancho">Buscar <input type="search" name="texto" placeholder="Barrio o texto del título" enterkeyhint="search"></label>
       <label>Barrio <select name="barrio"></select></label>
@@ -126,7 +158,10 @@
       <button type="button" class="limpiar" id="limpiar">Limpiar filtros</button>
     </form>
   </div>
-  <div class="lista" id="lista"></div>
+  <div class="contenido" id="contenido" data-modo="lista" hidden>
+    <div class="lista" id="lista"></div>
+    <div class="mapa" id="mapa"></div>
+  </div>
   <p class="aviso" id="aviso" role="alert" hidden></p>
 </main>
 </body>

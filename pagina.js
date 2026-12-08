@@ -1,6 +1,6 @@
 // Lo que se dibuja: ingreso, sesion guardada, las vistas, el panel de filtros y una tarjeta por Casa con sus botones
 // para marcarla. Los datos, las marcas, los filtros y las vistas los resuelve catalogo.js.
-import { abrir, leer, marcar, aplicar, marcaDe, vistas, AccesoVencido, PORTALES, portalDe, FILTROS, comparable } from "./catalogo.js";
+import { abrir, leer, marcar, aplicar, marcaDe, vistas, enMapa, encuadre, AccesoVencido, PORTALES, portalDe, FILTROS, comparable } from "./catalogo.js";
 
 const SESION = "casas-clave", GUARDADOS = "casas-filtros";
 const $ = id => document.getElementById(id);
@@ -20,6 +20,7 @@ function pantalla({ ingreso = false, estado = "", meta = "" }) {
   $("estado").hidden = !estado;
   $("estado").textContent = estado;
   $("barra").hidden = true;
+  $("contenido").hidden = true;
   $("lista").innerHTML = "";
   $("meta").innerHTML = meta;
 }
@@ -31,8 +32,82 @@ function dibujar() {
   $("vistas").innerHTML = VISTAS.map(([id, nombre]) =>
     `<button data-vista="${id}" aria-pressed="${id === actual}">${nombre} <span>${v[id].length}</span></button>`).join("");
   $("abrir-filtros").textContent = puestos ? `Filtros · ${puestos}` : "Filtros";
+  $("contenido").hidden = false;
   $("lista").innerHTML = v[actual].map(c => tarjeta(c, marcaDe(c, datos.marcas))).join("")
     || `<p class="vacia">${puestos ? "No hay Casas con estos filtros." : "No hay Casas en esta vista."}</p>`;
+  dibujarMapa(v[actual]);
+}
+
+// Mapa con Leaflet y OpenStreetMap. Leaflet se pide recien al dibujar la lista: si el CDN no responde, nada lo espera
+// y queda la lista sola. La huella (integrity) hace que el navegador no ejecute otro archivo que este.
+let mapa = null, capa = null, abiertaEnMapa = null, ajustarMapa = true, lugares = [], leaflet = null;
+const color = variable => getComputedStyle(document.documentElement).getPropertyValue(variable).trim();
+const LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/";
+
+function cargarLeaflet() {
+  leaflet ??= new Promise((listo, fallo) => {
+    document.head.append(
+      Object.assign(document.createElement("link"), { rel: "stylesheet", href: LEAFLET + "leaflet.css", crossOrigin: "",
+        integrity: "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" }),
+      Object.assign(document.createElement("script"), { src: LEAFLET + "leaflet.js", crossOrigin: "", onload: listo, onerror: fallo,
+        integrity: "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" }));
+  });
+  return leaflet;
+}
+
+function crearMapa() {
+  // arranca en el Punto de referencia de los datos; el encuadre de las Casas viene despues
+  mapa = L.map("mapa").setView(datos.ultima.referencia || [-34.906, -56.199], 12);
+  // OpenStreetMap pide saber desde que pagina se piden los mapas: solo se manda el dominio
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, referrerPolicy: "strict-origin-when-cross-origin",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(mapa);
+  capa = L.layerGroup().addTo(mapa);
+  const leyenda = L.control({ position: "bottomleft" });
+  leyenda.onAdd = () => Object.assign(L.DomUtil.create("div", "leyenda"), { innerHTML:
+    '<i class="exacta"></i>Ubicación exacta<br><i class="aproximada"></i>Ubicación aproximada<br><i class="referencia"></i>Punto de referencia' });
+  leyenda.addTo(mapa);
+}
+
+function dibujarMapa(casas) {
+  const sinLeaflet = typeof L === "undefined";
+  $("contenido").classList.toggle("sin-mapa", sinLeaflet);
+  $("cambiar-modo").hidden = sinLeaflet;
+  if (sinLeaflet) {
+    const esta = vuelta;
+    cargarLeaflet().then(() => { if (esta === vuelta) dibujar(); }, () => {});
+    return;
+  }
+  if (!mapa) crearMapa();
+  mapa.invalidateSize();  // el mapa pudo haber estado oculto
+  const reabrir = abiertaEnMapa;  // al marcar desde el mapa, la tarjeta sigue abierta
+  capa.clearLayers();
+  const acento = color("--accent"), fondo = color("--card");
+  lugares = [];
+  for (const { casa, lugar, aproximada } of enMapa(casas)) {
+    const marcador = L.circleMarker(lugar, aproximada
+      ? { radius: 7, color: acento, weight: 2, dashArray: "3 3", fillColor: acento, fillOpacity: 0.15 }
+      : { radius: 7, color: fondo, weight: 2, fillColor: acento, fillOpacity: 0.95 })
+      .bindPopup(() => tarjeta(casa, marcaDe(casa, datos.marcas)), { className: "popup-casa", minWidth: 260, maxWidth: 260 })
+      .on("popupopen", () => { abiertaEnMapa = casa.link; })
+      .on("popupclose", () => { if (abiertaEnMapa === casa.link) abiertaEnMapa = null; })
+      .addTo(capa);
+    lugares.push(lugar);
+    if (casa.link === reabrir) marcador.openPopup();
+  }
+  const referencia = datos.ultima.referencia;
+  if (referencia) {
+    L.circleMarker(referencia, { radius: 9, color: fondo, weight: 3, fillColor: color("--alerta"), fillOpacity: 1 })
+      .bindTooltip("Punto de referencia").addTo(capa);
+  }
+  lugares = encuadre(lugares, referencia);
+  ajustar();
+}
+
+// Encuadra las Casas al abrir, al cambiar de vista o de filtros; no al marcar. Un mapa oculto se encuadra al mostrarse.
+function ajustar() {
+  if (!ajustarMapa || !mapa.getSize().x) return;
+  ajustarMapa = false;
+  if (lugares.length) mapa.fitBounds(lugares, { padding: [24, 24], maxZoom: 15 });
 }
 
 // Los filtros quedan guardados en el dispositivo. El orden no: el Catalogo siempre abre por Puntaje.
@@ -66,6 +141,7 @@ function alFormulario(f) {
 
 function cambiarFiltros() {
   filtros = desdeFormulario();
+  ajustarMapa = true;
   try { localStorage.setItem(GUARDADOS, JSON.stringify(filtros)); } catch {}  // sin lugar para guardar, igual filtra
   dibujar();
 }
@@ -138,6 +214,7 @@ async function mostrar(abierta) {
       + [...barrios.values()].sort((a, b) => a.localeCompare(b, "es")).map(b => `<option>${esc(b)}</option>`).join("");
     alFormulario(filtros);
     filtros = desdeFormulario();
+    ajustarMapa = true;
     pantalla({ meta: resumen(datos.ultima) });
     dibujar();
   } catch (e) {
@@ -189,16 +266,28 @@ $("vistas").addEventListener("click", e => {
   const boton = e.target.closest("[data-vista]");
   if (!boton) return;
   actual = boton.dataset.vista;
+  ajustarMapa = true;
   dibujar();
 });
 
-// La marca se ve enseguida; si no se pudo guardar, la Casa vuelve a como estaba y aparece un aviso
-$("lista").addEventListener("click", async e => {
+$("cambiar-modo").addEventListener("click", () => {
+  const verMapa = $("contenido").dataset.modo === "lista";
+  $("contenido").dataset.modo = verMapa ? "mapa" : "lista";
+  $("cambiar-modo").textContent = verMapa ? "Ver lista" : "Ver mapa";
+  if (verMapa) {
+    mapa.invalidateSize();
+    ajustar();
+  }
+});
+
+// La marca se ve enseguida; si no se pudo guardar, la Casa vuelve a como estaba y aparece un aviso.
+// Escucha en todo el documento: los botones estan en la lista y en la tarjeta que abre el mapa.
+document.addEventListener("click", async e => {
   const boton = e.target.closest("[data-marca]");
   if (!boton) return;
   const casa = datos.casas.find(c => c.link === boton.closest(".casa").dataset.link);
   const antes = marcaDe(casa, datos.marcas), nueva = antes === boton.dataset.marca ? null : boton.dataset.marca;
-  const esta = vuelta;
+  const esta = vuelta, abiertaAntes = abiertaEnMapa === casa.link;
   guardando.add(casa.link);
   aplicar(datos.marcas, casa, nueva);
   dibujar();
@@ -208,6 +297,7 @@ $("lista").addEventListener("click", async e => {
     if (esta !== vuelta) return;
     if (error instanceof AccesoVencido) return vencido(error);
     aplicar(datos.marcas, casa, antes);
+    if (abiertaAntes) abiertaEnMapa = casa.link;  // vuelve a la vista: su tarjeta del mapa se abre de nuevo
     avisar(`No se pudo guardar la marca: ${error.message} Probá de nuevo.`);
   } finally {
     guardando.delete(casa.link);
