@@ -141,7 +141,7 @@ export function posiblesRepetidas(grupos, casas, repetidas) {
     .map(g => g.map(l => porLink.get(l)));
 }
 
-export const PORTALES = { infocasas: "InfoCasas", gallito: "Gallito", century21: "Century 21", veocasas: "Veocasas", casasymas: "Casas y Más", tucasaenuruguay: "Tu Casa en Uruguay" };
+export const PORTALES = { infocasas: "InfoCasas", gallito: "Gallito", century21: "Century 21", veocasas: "Veocasas", casasymas: "Casas y Más", tucasaenuruguay: "Tu Casa en Uruguay", casasweb: "casasweb" };
 export const portalDe = link => {
   try { return PORTALES[new URL(link).hostname.replace(/^www\./, "").split(".")[0]] || "otro Portal"; } catch { return "otro Portal"; }
 };
